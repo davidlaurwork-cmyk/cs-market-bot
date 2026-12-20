@@ -217,6 +217,11 @@ app.mount("/img", CachedImages(directory=images.IMG_DIR), name="img")
 _client_ref = {}
 
 
+@app.get("/favicon.ico", include_in_schema=False)
+def favicon():
+    return FileResponse(STATIC / "favicon.ico", headers={"Cache-Control": "public, max-age=86400"})
+
+
 @app.get("/")
 def index():
     return FileResponse(STATIC / "index.html")
