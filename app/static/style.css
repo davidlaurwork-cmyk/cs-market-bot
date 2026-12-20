@@ -452,7 +452,7 @@ tr.gone,.drow.gone{animation:rowOut .35s var(--ease) forwards}
 .srow .sp{text-align:right;font-variant-numeric:tabular-nums}
 .srow .sp b{display:block;font:500 16px var(--mono)}
 .srow .sp small{font:500 12px var(--mono)}
-.srow .st{text-align:right;white-space:nowrap}
+.srow .stime{text-align:right;white-space:nowrap}
 .srow .up{color:var(--up)}.srow .down{color:var(--down)}
 .tag.nw{background:color-mix(in srgb,var(--blue) 22%,transparent);color:#c9d0ff;border-color:transparent}
 /* a sale arriving live: drops in from above and the row glows once */
@@ -462,8 +462,8 @@ tr.gone,.drow.gone{animation:rowOut .35s var(--ease) forwards}
 .sdiv{display:flex;align-items:center;gap:12px;padding:8px 18px;color:var(--mute);font:500 12px var(--ui)}
 .sdiv::before,.sdiv::after{content:"";flex:1;height:1px;background:var(--line2)}
 .smore{display:block;margin:14px auto 2px}
-@container (max-width:700px){.srow{grid-template-columns:52px minmax(0,1fr) auto}.srow .thumb{width:52px;height:52px}.srow .st,.srow>a{display:none}}
-@media (max-width:700px){.srow{grid-template-columns:52px minmax(0,1fr) auto}.srow .thumb{width:52px;height:52px}.srow .st,.srow>a{display:none}}
+@container (max-width:700px){.srow{grid-template-columns:52px minmax(0,1fr) auto}.srow .thumb{width:52px;height:52px}.srow .stime,.srow>a{display:none}}
+@media (max-width:700px){.srow{grid-template-columns:52px minmax(0,1fr) auto}.srow .thumb{width:52px;height:52px}.srow .stime,.srow>a{display:none}}
 #navSaleCount{background:var(--blue)}
 
 /* ---------- TV mode (/tv): Live sales on the mini PC's own monitor ---------- */
@@ -490,7 +490,7 @@ body.tv .srow .l1 b{font-size:20px}
 body.tv .srow .l2{font-size:14.5px}
 body.tv .srow .sp b{font-size:24px}
 body.tv .srow .sp small{font-size:14px}
-body.tv .srow .st{font-size:14.5px}
+body.tv .srow .stime{font-size:14.5px}
 /* big sales (10 000 kr+) get a gold price and a slow shimmer so they catch your eye across the room */
 .srow.big .sp b{color:#e4ae39}
 body.tv .srow.big{background:linear-gradient(90deg,rgba(228,174,57,.10),transparent 60%)}

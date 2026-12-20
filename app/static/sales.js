@@ -17,7 +17,7 @@ function saleRow(r, fresh) {
     <div class="it"><div class="l1"><b title="${esc(r.item)}">${esc(n.main)}${n.sub ? `<span> ${esc(n.sub)}</span>` : ""}</b>${n.st ? `<span class="tag st">ST</span>` : ""}${n.sv ? `<span class="tag sv">SV</span>` : ""}${isNew ? `<span class="tag nw">New</span>` : ""}</div>
       <div class="l2 mute small" title="${esc((r.stickers || []).join(", "))}">${esc(extra || "Sold on Skinport")}</div></div>
     <div class="sp"><b>${money(r.price_eur)}</b><small>${vs}</small></div>
-    <div class="st mute small" data-ts="${r.ts}">${ago(r.ts)}</div>
+    <div class="stime mute small" data-ts="${r.ts}">${ago(r.ts)}</div>
     <a class="ghost" href="${esc(r.url)}" target="_blank" rel="noopener" title="Open on Skinport">View</a>
   </div>`;
 }
@@ -114,7 +114,7 @@ LOADERS.sales = async function () {
     $("#sMore").onclick = moreSales;
     $("#sSeen").onclick = () => { markSeen(); $$("#sRows .srow.new").forEach(e => e.classList.remove("new")); $$("#sRows .tag.nw").forEach(e => e.remove()); loadSales(); };
     $("#sRows").addEventListener("click", e => { if (!e.target.closest("a")) { const r = e.target.closest(".srow"); if (r) openItem(r.dataset.item); } });
-    setInterval(() => salesOpen() && $$("#sRows .st").forEach(e => e.textContent = ago(+e.dataset.ts)), 15000);
+    setInterval(() => salesOpen() && $$("#sRows .stime").forEach(e => e.textContent = ago(+e.dataset.ts)), 15000);
     // leaving the tab (or closing the page) counts as "checked"
     $$("#nav button").forEach(b => b.addEventListener("click", () => { if (b.dataset.tab !== "sales" && S.wasOpen) markSeen(); S.wasOpen = b.dataset.tab === "sales"; }));
     addEventListener("pagehide", () => salesOpen() && markSeen());
