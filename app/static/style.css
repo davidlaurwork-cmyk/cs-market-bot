@@ -497,3 +497,11 @@ body.tv .srow.big{background:linear-gradient(90deg,rgba(228,174,57,.10),transpar
 body.tv .srow.big.fresh{animation:saleDrop .55s var(--spring) both,goldIn 2.4s .1s var(--ease) both}
 @keyframes goldIn{0%{background-color:rgba(228,174,57,.35)}100%{background-color:transparent}}
 .dot.wait{background:#e4ae39}
+
+/* Steam price + link next to search results, in Discover rows and in the item detail */
+.gs-steam{display:inline-flex;align-items:center;gap:5px;font:500 12.5px var(--mono);color:var(--mute);border:1px solid var(--line2);border-radius:14px;padding:3px 9px;text-decoration:none;white-space:nowrap}
+.gs-steam:hover{color:var(--text);border-color:var(--text)}
+.gs-steam svg{width:13px;height:13px}
+.l2 a.stm{display:inline-flex;gap:4px;align-items:center;width:auto}
+.l2 a.stm span{font:500 11.5px var(--mono)}
+.steamrow td:first-child{font-weight:600}

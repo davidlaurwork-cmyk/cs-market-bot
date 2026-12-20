@@ -407,7 +407,7 @@ async function openItem(name) {
       <div><h3>Price history and 7-day forecast</h3><div class="chartbox"><canvas id="mDaily"></canvas></div>${f.real_history ? "" : `<p class="small mute">Estimated from 90, 30 and 7-day medians until the bot has 5 days of its own data.</p>`}</div>
       <div><h3>Lowest price per market, last 30 days</h3><div class="chartbox"><canvas id="mIntra"></canvas></div></div>
       <div><h3>Price against float</h3><div class="chartbox"><canvas id="mScatter"></canvas></div></div>
-      <div><h3>Every market right now</h3><table class="compact">${d.prices.map(p => `<tr><td>${nm(p.source)}</td><td class="n cheap">${money(p.price_eur)}</td><td class="small mute">${p.qty ?? 0} listed, ${ago(p.ts)}, ${feeNote(p.source)}</td><td class="acts"><a href="${esc(p.url)}" target="_blank" rel="noopener">Open</a></td></tr>`).join("")}</table>
+      <div><h3>Every market right now</h3><table class="compact"><tr class="steamrow" id="mSteam"><td>Steam Market</td><td class="n">…</td><td class="small mute">Checking Steam…</td><td class="acts"><a href="https://steamcommunity.com/market/listings/730/${encodeURIComponent(name)}" target="_blank" rel="noopener">Open on Steam</a></td></tr>${d.prices.filter(p => p.source !== "steam").map(p => `<tr><td>${nm(p.source)}</td><td class="n cheap">${money(p.price_eur)}</td><td class="small mute">${p.qty ?? 0} listed, ${ago(p.ts)}, ${feeNote(p.source)}</td><td class="acts"><a href="${esc(p.url)}" target="_blank" rel="noopener">Open</a></td></tr>`).join("")}</table>
         ${d.phases.length ? `<h3 style="margin-top:18px">Doppler phases</h3><table class="compact"><thead><tr><th>Phase</th><th class="n">Listings</th><th class="n">Lowest</th><th class="n">Average</th></tr></thead>${d.phases.map(p => `<tr><td>${esc(p.phase)}</td><td class="n">${p.n}</td><td class="n">${money(p.min)}</td><td class="n">${money(p.avg)}</td></tr>`).join("")}</table>` : ""}
       </div>
     </div>
@@ -430,6 +430,7 @@ async function openItem(name) {
   b3.plugins.tooltip.callbacks = {label: c => `Float ${c.raw.x.toFixed(5)}, ${money(c.raw.y / RATE)}${c.raw.seed != null ? ", pattern " + c.raw.seed : ""}${c.raw.phase ? ", " + c.raw.phase : ""}`};
   mkChart("mScatter", {type: "scatter", data: {datasets: Object.entries(bySrc).map(([s, pts]) => ({label: nm(s), data: pts, backgroundColor: (COLORS[s] || "#888") + "cc", pointRadius: 3.5, pointHoverRadius: 6}))}, options: b3});
   if (!d.scatter.length) $("#mScatter").parentElement.innerHTML = `<div class="empty"><b>No float data yet</b>Add this item to your watchlist. CSFloat and DMarket listings include floats.</div>`;
+  loadSteamRow(name);
 }
 
 // ---------------------------------------------------------------- boot
@@ -453,3 +454,13 @@ async function openItem(name) {
   setInterval(() => { if (!$("#tab-status").classList.contains("hidden")) LOADERS.status(); }, 30000);
   setInterval(() => { if (!$("#tab-status").classList.contains("hidden") && $("#imgBar").parentElement.classList.contains("run")) loadImages(); }, 3000);
 })();
+
+async function loadSteamRow(name) {
+  const row = $("#mSteam"); if (!row) return;
+  const r = await api("/api/steam_price?" + new URLSearchParams({name}));
+  if ($("#mSteam") !== row) return;                          // another item was opened meanwhile
+  const [, price, note] = row.children;
+  if (r.price_eur == null) { price.textContent = "–"; note.textContent = r.why === "paused" ? "Steam is limiting requests right now – open it on Steam" : "No listings on Steam"; return; }
+  price.textContent = money(r.price_eur);
+  note.textContent = r.via === "steam" ? "Lowest listing on Steam, just now" : `Steam price via CS.Deals (converted from USD), ${ago(r.ts)}`;
+}

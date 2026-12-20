@@ -55,7 +55,7 @@ function drow(r, i) {
         <div class="l1"><b title="${esc(r.item)}">${esc(n.main)}${n.sub ? `<span> ${esc(n.sub)}</span>` : ""}</b>
           ${r.wear ? `<span class="tag">${r.wear}</span>` : ""}${n.st ? `<span class="tag st">ST</span>` : ""}${n.sv ? `<span class="tag sv">SV</span>` : ""}</div>
         <div class="l2" style="--rc:${rc}"><span class="rar">${esc(r.rarity || r.category)}</span>
-          <a href="https://steamcommunity.com/market/listings/730/${encodeURIComponent(r.item)}" target="_blank" rel="noopener" title="Steam Market">${ic("steam")}</a>
+          <a class="stm" href="https://steamcommunity.com/market/listings/730/${encodeURIComponent(r.item)}" target="_blank" rel="noopener" title="Open on the Steam Market">${ic("steam")}${r.steam ? `<span>${money(r.steam)}</span>` : ""}</a>
           ${r.url ? `<a href="${esc(r.url)}" target="_blank" rel="noopener" title="Cheapest listing on ${esc(nm(r.source))}">${ic("cart")}</a>` : ""}
           <a href="https://csfloat.com/search?market_hash_name=${encodeURIComponent(r.item)}" target="_blank" rel="noopener" title="Float listings on CSFloat">${ic("float2")}</a>
           <span class="lk" title="Details">${ic("search")}</span></div>
@@ -183,7 +183,7 @@ $("#gsInput").oninput = () => { clearTimeout(gsT); gsT = setTimeout(async () => 
   const v = $("#gsInput").value.trim(); if (v.length < 2) { $("#gsList").innerHTML = ""; return; }
   const r = await api("/api/discover?" + new URLSearchParams({q: v, limit: 12}));
   gsSel = 0;
-  $("#gsList").innerHTML = r.rows.map((x, i) => `<div class="gs-row ${i ? "" : "on"}" data-item="${esc(x.item)}" style="--rc:${x.rarity_color || "#555"}"><span class="gsi">${imgTag(x.image, x.image_fallback)}</span><b>${esc(x.item)}</b><span>${money(x.price)}</span></div>`).join("")
+  $("#gsList").innerHTML = r.rows.map((x, i) => `<div class="gs-row ${i ? "" : "on"}" data-item="${esc(x.item)}" style="--rc:${x.rarity_color || "#555"}"><span class="gsi">${imgTag(x.image, x.image_fallback)}</span><b>${esc(x.item)}</b><span title="Cheapest listing${x.source ? " on " + esc(nm(x.source)) : ""}">${money(x.price)}</span><a class="gs-steam" href="https://steamcommunity.com/market/listings/730/${encodeURIComponent(x.item)}" target="_blank" rel="noopener" title="Open on the Steam Market">${ic("steam")}${x.steam ? money(x.steam) : "Steam"}</a></div>`).join("")
     || `<div class="empty">No items match “${esc(v)}”</div>`;
 }, 180); };
 $("#gsInput").onkeydown = e => {
@@ -191,4 +191,4 @@ $("#gsInput").onkeydown = e => {
   if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); gsSel = (gsSel + (e.key === "ArrowDown" ? 1 : -1) + rows.length) % rows.length; rows.forEach((r, i) => r.classList.toggle("on", i === gsSel)); rows[gsSel].scrollIntoView({block: "nearest"}); }
   if (e.key === "Enter") { closeSearch(); openItem(rows[gsSel].dataset.item); }
 };
-$("#gsList").onclick = e => { const r = e.target.closest(".gs-row"); if (r) { closeSearch(); openItem(r.dataset.item); } };
+$("#gsList").onclick = e => { if (e.target.closest("a")) return; const r = e.target.closest(".gs-row"); if (r) { closeSearch(); openItem(r.dataset.item); } };

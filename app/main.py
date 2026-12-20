@@ -380,6 +380,20 @@ def api_item(name: str, days: int = 30):
             "deals": deals, "watched": name in analyzer.watchlist()}
 
 
+@app.get("/api/steam_price")
+async def api_steam_price(name: str):
+    """Steam Market price + link for one item: Steam's own lowest listing (exact, in your currency)
+    when Steam answers, otherwise CS.Deals' Steam price as a fallback."""
+    from .sources import steam_url
+    eur, why = await steam.price_one(_client_ref["c"], name)
+    if eur:
+        return {"price_eur": eur, "via": "steam", "url": steam_url(name), "ts": db.now()}
+    ref = db.q1("SELECT price_eur, ts FROM steam_ref WHERE item=?", (name,))
+    if ref:
+        return {"price_eur": ref["price_eur"], "via": "csdeals", "url": steam_url(name), "ts": ref["ts"], "why": why}
+    return {"price_eur": None, "via": None, "url": steam_url(name), "why": why}
+
+
 # ---------------------------------------------------------------- analytics
 @app.get("/api/analytics")
 def api_analytics(min_price: float = 2.0, min_volume: int = 20):

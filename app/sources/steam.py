@@ -146,3 +146,35 @@ async def sweep(client, pages, gap):
             break
         await asyncio.sleep(gap)
     return out
+
+
+_one_cache = {}
+
+
+async def price_one(client, name):
+    """Steam's own price for ONE item, asked live when you open or search an item.
+    Respects the shared pause (so it never extends a block) and caches for 10 min.
+    Returns (price_eur or None, note)."""
+    import time
+    _restore()
+    hit = _one_cache.get(name)
+    if hit and time.time() - hit[2] < 600:
+        return hit[0], hit[1]
+    if time.time() < state["cool_until"]:
+        return None, "paused"
+    cur = config.display_currency() if config.display_currency() in STEAM_CUR else "EUR"
+    try:
+        r = await client.get(URL, params={"appid": 730, "currency": STEAM_CUR[cur], "market_hash_name": name},
+                             headers=UA, timeout=15)
+    except Exception:  # noqa
+        return None, "unreachable"
+    if r.status_code == 429:
+        _hit_limit(max(state["gap"] or 0, 12))
+        return None, "paused"
+    if r.status_code != 200:
+        return None, f"HTTP {r.status_code}"
+    d = r.json()
+    low = parse_price(d.get("lowest_price")) if d.get("success") else None
+    eur = fx.to_eur(low, cur) if low else None
+    _one_cache[name] = (eur, "steam" if eur else "none", time.time())
+    return eur, "steam" if eur else "none"
