@@ -1,0 +1,487 @@
+import asyncio
+import csv
+import io
+import json
+import logging
+from contextlib import asynccontextmanager
+from pathlib import Path
+
+import httpx
+from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
+from fastapi.responses import FileResponse, StreamingResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel
+
+from . import db, config, fx, analyzer, notify, forecast, portfolio, backtest
+from .sources import skinport, csfloat, dmarket, steam, waxpeer, marketcsgo, catalog, images
+from . import discover
+from .categories import category
+from .telegram_bot import TelegramBot
+from .fmt import search_terms
+
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
+logging.getLogger("httpx").setLevel(logging.WARNING)
+log = logging.getLogger("bot")
+STATIC = Path(__file__).parent / "static"
+
+
+# ---------------------------------------------------------------- live updates (WebSocket)
+class Hub:
+    def __init__(self):
+        self.clients = set()
+
+    async def send(self, msg):
+        data = json.dumps(msg, default=str)
+        for ws in list(self.clients):
+            try:
+                await ws.send_text(data)
+            except Exception:  # noqa
+                self.clients.discard(ws)
+
+
+hub = Hub()
+
+
+# ---------------------------------------------------------------- collectors
+async def handle(client, source, offers):
+    wl = analyzer.watchlist()
+    await asyncio.to_thread(analyzer.store, source, offers, wl)
+    new = await asyncio.to_thread(analyzer.find_deals, source, offers, wl)
+    for d in new:
+        log.info("DEAL %s %s score=%s %.1f%% %s %.2f€", d["kind"], d["source"], d.get("score"),
+                 d["discount_pct"], d["item"], d["price_eur"])
+        await hub.send({"type": "deal", "deal": d})
+        await notify.push(client, d)
+    db.status_ok(source, len(offers))
+    await hub.send({"type": "status", "source": source, "items": len(offers), "new_deals": len(new)})
+
+
+async def loop(name, interval, job):
+    await asyncio.sleep(2)
+    while True:
+        try:
+            await job()
+        except asyncio.CancelledError:
+            raise
+        except Exception as e:  # noqa
+            log.warning("%s failed: %s", name, e)
+            db.status_err(name, e)
+            await hub.send({"type": "status", "source": name, "error": str(e)[:200]})
+        await asyncio.sleep(interval)
+
+
+def make_jobs(client):
+    async def j_sales():
+        n = await skinport.fetch_sales(client)
+        db.status_ok("skinport_sales", n)
+
+    async def j_skinport():
+        await fx.refresh(client)
+        await handle(client, "skinport", await skinport.fetch_items(client))
+
+    async def j_csfloat():
+        c = config.src("csfloat")
+        if not c.get("api_key"):
+            raise RuntimeError("No CSFloat API key in config.yaml (free at csfloat.com)")
+        await handle(client, "csfloat", await csfloat.fetch(
+            client, c["api_key"], analyzer.watchlist(), c.get("scan_global_deals", True),
+            c.get("scan_new_listings", True), float(config.deals().get("min_price_eur", 2))))
+
+    async def j_dmarket():
+        await handle(client, "dmarket", await dmarket.fetch(client, analyzer.watchlist()))
+
+    async def j_waxpeer():
+        await handle(client, "waxpeer", await waxpeer.fetch(client))
+
+    async def j_marketcsgo():
+        await handle(client, "marketcsgo", await marketcsgo.fetch(client))
+
+    async def j_steam():
+        c = config.src("steam")
+        await handle(client, "steam", await steam.fetch(
+            client, analyzer.watchlist(), float(c.get("seconds_between_requests", 6))))
+
+    async def j_inventory():
+        n = await portfolio.refresh_inventory(client)
+        db.status_ok("inventory", n)
+
+    async def j_catalog():
+        n = await catalog.fetch(client)
+        db.status_ok("catalog", n)
+        discover._cache["rows"] = None
+        if not images.progress["running"]:            # import images in the background
+            asyncio.create_task(images.fetch_all(client))
+
+    async def j_daily():
+        analyzer.prune()
+        portfolio.snapshot()
+
+    jobs = {"skinport_sales": j_sales, "skinport": j_skinport, "csfloat": j_csfloat,
+            "dmarket": j_dmarket, "waxpeer": j_waxpeer, "marketcsgo": j_marketcsgo, "steam": j_steam}
+    intervals = {k: int(config.src(k).get("poll_seconds", 300)) for k in jobs
+                 if config.src(k).get("enabled", True)}
+    jobs = {k: v for k, v in jobs.items() if k in intervals}
+    if config.portfolio().get("steam_id64"):
+        jobs["inventory"] = j_inventory
+        intervals["inventory"] = int(float(config.portfolio().get("inventory_poll_hours", 6)) * 3600)
+    if config.src("catalog").get("enabled", True):
+        jobs["catalog"] = j_catalog
+        intervals["catalog"] = 86400
+    jobs["_daily"] = j_daily
+    intervals["_daily"] = 6 * 3600
+    return jobs, intervals
+
+
+@asynccontextmanager
+async def lifespan(app):
+    for item in config.cfg.get("watchlist") or []:
+        db.x("INSERT OR IGNORE INTO watchlist(item,added) VALUES(?,?)", (item, db.now()))
+    client = httpx.AsyncClient(follow_redirects=True, limits=httpx.Limits(max_connections=20))
+    _client_ref["c"] = client
+    jobs, intervals = make_jobs(client)
+    tasks = [asyncio.create_task(loop(n, intervals[n], j)) for n, j in jobs.items()]
+    tg = config.notify().get("telegram") or {}
+    if tg.get("enabled") and tg.get("bot_token"):
+        notify.telegram = TelegramBot(client)
+        tasks.append(asyncio.create_task(notify.telegram.run()))
+    yield
+    for t in tasks:
+        t.cancel()
+    await client.aclose()
+
+
+app = FastAPI(title="CS2 Market Bot", lifespan=lifespan)
+app.mount("/static", StaticFiles(directory=STATIC), name="static")
+
+
+class CachedImages(StaticFiles):
+    async def get_response(self, path, scope):
+        resp = await super().get_response(path, scope)
+        if resp.status_code == 200:
+            resp.headers["Cache-Control"] = "public, max-age=2592000, immutable"
+        return resp
+
+
+app.mount("/img", CachedImages(directory=images.IMG_DIR), name="img")
+_client_ref = {}
+
+
+@app.get("/")
+def index():
+    return FileResponse(STATIC / "index.html")
+
+
+@app.websocket("/ws")
+async def ws(websocket: WebSocket):
+    await websocket.accept()
+    hub.clients.add(websocket)
+    try:
+        while True:
+            await websocket.receive_text()
+    except WebSocketDisconnect:
+        hub.clients.discard(websocket)
+
+
+# ---------------------------------------------------------------- deals
+@app.get("/api/config")
+def api_config():
+    cur = config.cfg.get("display_currency", "SEK").upper()
+    return {"currency": cur, "rate": fx.rates.get(cur, 1.0), "deals": config.deals(),
+            "fees": config.cfg.get("fees"), "weights": config.weights(),
+            "markets": [k for k in config.cfg.get("sources", {}) if k != "skinport_sales"]}
+
+
+def _deal_out(d):
+    try:
+        extra = json.loads(d.get("flags") or "{}")
+    except ValueError:
+        extra = {}
+    d["score_parts"] = extra.get("score_parts")
+    return d
+
+
+@app.get("/api/deals")
+def api_deals(limit: int = 200, kind: str = "", hot: int = 0, hours: int = 168, source: str = "",
+              min_score: float = 0, sort: str = "ts"):
+    sql = "SELECT * FROM deals WHERE dismissed=0 AND ts>? AND COALESCE(score,0)>=?"
+    args = [db.now() - hours * 3600, min_score]
+    if kind:
+        sql += " AND kind=?"; args.append(kind)
+    if source:
+        sql += " AND source=?"; args.append(source)
+    if hot:
+        sql += " AND hot=1"
+    sql += " ORDER BY score DESC, ts DESC" if sort == "score" else " ORDER BY ts DESC, score DESC"
+    sql += " LIMIT ?"
+    args.append(min(limit, 2000))
+    return [_deal_out(d) for d in db.q(sql, args)]
+
+
+@app.post("/api/deals/{deal_id}/dismiss")
+def api_dismiss(deal_id: int):
+    db.x("UPDATE deals SET dismissed=1 WHERE id=?", (deal_id,))
+    return {"ok": True}
+
+
+@app.post("/api/deals/{deal_id}/bought")
+def api_bought(deal_id: int):
+    d = db.q1("SELECT * FROM deals WHERE id=?", (deal_id,))
+    if not d:
+        raise HTTPException(404)
+    hid = portfolio.add(d["item"], d["price_eur"], 1, d["source"], "from deal alert")
+    return {"ok": True, "holding_id": hid}
+
+
+@app.get("/api/deals.csv")
+def api_deals_csv():
+    rows = db.q("SELECT datetime(ts,'unixepoch','localtime') AS time, source, kind, item, score, "
+                "price_eur, ref_eur, discount_pct, profit_eur, float, seed, phase, basis, "
+                "liquidity, forecast_pct, hot, url, details FROM deals ORDER BY ts DESC")
+    buf = io.StringIO()
+    if rows:
+        w = csv.DictWriter(buf, fieldnames=rows[0].keys())
+        w.writeheader()
+        w.writerows(rows)
+    return StreamingResponse(iter([buf.getvalue()]), media_type="text/csv",
+                             headers={"Content-Disposition": "attachment; filename=deals.csv"})
+
+
+# ---------------------------------------------------------------- prices & items
+def _compare(items):
+    out = []
+    for it in items:
+        prices = db.q("SELECT source, price_eur, qty, url, ts FROM latest WHERE item=? "
+                      "ORDER BY price_eur", (it,))
+        st = db.q1("SELECT * FROM stats WHERE item=?", (it,))
+        out.append({"item": it, "prices": prices, "cheapest": prices[0] if prices else None,
+                    "stats": st})
+    return out
+
+
+def _search(q, limit):
+    terms = search_terms(q)
+    sql = "SELECT DISTINCT item FROM latest WHERE " + " AND ".join(["item LIKE ?"] * len(terms))
+    return [r["item"] for r in db.q(sql + " ORDER BY item LIMIT ?",
+                                    [f"%{t}%" for t in terms] + [min(limit, 200)])]
+
+
+@app.get("/api/cheapest")
+def api_cheapest(q: str = "", limit: int = 60):
+    items = _search(q, limit) if q.strip() else analyzer.watchlist()
+    rows = _compare(items)
+    for r in rows:
+        f = forecast.analyze(r["item"])
+        r["signal"], r["forecast_pct"], r["liquidity"] = f["signal"], f["forecast_pct"], f["liquidity"]
+    return rows
+
+
+@app.get("/api/item")
+def api_item(name: str, days: int = 30):
+    hist = db.q("SELECT ts, source, price_eur FROM history WHERE item=? AND ts>? ORDER BY ts",
+                (name, db.now() - days * 86400))
+    series = {}
+    for h in hist:
+        series.setdefault(h["source"], []).append([h["ts"] * 1000, h["price_eur"]])
+    comp = _compare([name])[0]
+    lst = db.q("""SELECT source, price_eur, float, seed, phase, url FROM listings
+                  WHERE item=? AND ts>? ORDER BY ts DESC LIMIT 400""", (name, db.now() - 21 * 86400))
+    phases = db.q("""SELECT phase, COUNT(*) AS n, MIN(price_eur) AS min, AVG(price_eur) AS avg
+                     FROM listings WHERE item=? AND phase IS NOT NULL AND phase!='' AND ts>?
+                     GROUP BY phase ORDER BY avg DESC""", (name, db.now() - 21 * 86400))
+    deals = db.q("SELECT * FROM deals WHERE item=? ORDER BY ts DESC LIMIT 50", (name,))
+    cat = db.q1("SELECT * FROM catalog WHERE item=?", (name,)) or {}
+    remote = discover.steam_img(cat.get("image"), 256)
+    cat["image"], cat["image_fallback"] = ("/img/" + cat["local_image"], remote) if cat.get("local_image") else (remote, None)
+    return {**comp, "catalog": cat, "series": series, "daily": forecast.history_with_forecast(name),
+            "scatter": [l for l in lst if l["float"] is not None], "phases": phases,
+            "deals": deals, "watched": name in analyzer.watchlist()}
+
+
+# ---------------------------------------------------------------- analytics
+@app.get("/api/analytics")
+def api_analytics(min_price: float = 2.0, min_volume: int = 20):
+    base = ("FROM stats WHERE median_7d>=? AND volume_7d>=? AND median_24h IS NOT NULL "
+            "AND volume_24h>=3")
+    a = (min_price, min_volume)
+    move = "ROUND((median_24h-median_7d)*100.0/median_7d,1)"
+    cols = f"item, median_24h, median_7d, median_30d, volume_24h, volume_7d, {move} AS change_pct"
+    return {
+        "risers": db.q(f"SELECT {cols} {base} ORDER BY change_pct DESC LIMIT 15", a),
+        "fallers": db.q(f"SELECT {cols} {base} ORDER BY change_pct ASC LIMIT 15", a),
+        "most_traded": db.q(f"SELECT {cols}, volume_7d*median_7d AS turnover {base} "
+                            f"ORDER BY turnover DESC LIMIT 15", a),
+        "totals": db.q1("SELECT (SELECT COUNT(*) FROM stats) AS items_tracked, "
+                        "(SELECT COUNT(*) FROM deals) AS deals_logged, "
+                        "(SELECT COUNT(*) FROM deals WHERE hot=1) AS hot_deals, "
+                        "(SELECT COUNT(*) FROM deals WHERE ts>strftime('%s','now')-86400) AS deals_24h, "
+                        "(SELECT COUNT(*) FROM candidates) AS candidates, "
+                        "(SELECT COUNT(DISTINCT day) FROM daily) AS days_of_data, "
+                        "(SELECT COUNT(*) FROM listings) AS listings"),
+        "deals_by_source": db.q("SELECT source, COUNT(*) AS n, ROUND(AVG(discount_pct),1) AS avg_disc, "
+                                "ROUND(AVG(score),1) AS avg_score FROM deals GROUP BY source ORDER BY n DESC"),
+        "deals_by_kind": db.q("SELECT kind, COUNT(*) AS n FROM deals GROUP BY kind"),
+    }
+
+
+@app.get("/api/heatmap")
+def api_heatmap(min_price: float = 1.0, min_volume: int = 10, per_cat: int = 24):
+    rows = db.q("""SELECT item, median_7d, volume_7d, median_24h,
+                   ROUND((median_24h-median_7d)*100.0/median_7d,1) AS change_pct
+                   FROM stats WHERE median_7d>=? AND volume_7d>=? AND median_24h>0""",
+                (min_price, min_volume))
+    cats = {}
+    for r in rows:
+        r["turnover"] = round(r["volume_7d"] * r["median_7d"], 2)
+        cats.setdefault(category(r["item"]), []).append(r)
+    out = []
+    for c, items in cats.items():
+        items.sort(key=lambda x: -x["turnover"])
+        top = items[:per_cat]
+        tot = sum(i["turnover"] for i in items)
+        wavg = sum(i["change_pct"] * i["turnover"] for i in items) / tot if tot else 0
+        out.append({"category": c, "turnover": round(tot, 2), "change_pct": round(wavg, 2),
+                    "items": top, "count": len(items)})
+    out.sort(key=lambda x: -x["turnover"])
+    return out
+
+
+@app.get("/api/discover")
+def api_discover(tab: str = "top", tf: str = "24h", cat: str = "", q: str = "", sort: str = "",
+                 desc: int = 1, offset: int = 0, limit: int = 60, min_price: float = None,
+                 max_price: float = None, min_volume: int = 0):
+    cur = config.cfg.get("display_currency", "SEK").upper()
+    r = fx.rates.get(cur, 1.0)      # price filters arrive in display currency
+    return discover.query(tab, tf if tf in ("24h", "7d", "30d") else "24h", cat, q,
+                          min_price / r if min_price is not None else None,
+                          max_price / r if max_price is not None else None,
+                          sort, bool(desc), max(0, offset), min(limit, 200), min_volume)
+
+
+@app.get("/api/tickers")
+def api_tickers():
+    return discover.tickers()
+
+
+@app.get("/api/categories")
+def api_categories():
+    return discover.categories()
+
+
+@app.get("/api/summary")
+def api_summary():
+    cur = config.cfg.get("display_currency", "SEK").upper()
+    return {**discover.summary(), "currency": cur, "rate": fx.rates.get(cur, 1.0),
+            "muted": notify.muted(), "images": images.progress}
+
+
+@app.get("/api/images")
+def api_images():
+    on_disk = db.q1("SELECT COUNT(DISTINCT local_image) AS n FROM catalog WHERE local_image IS NOT NULL")["n"]
+    size = sum(f.stat().st_size for f in images.IMG_DIR.glob("*.png"))
+    return {**images.progress, "files": on_disk, "mb": round(size / 1e6, 1), **images.settings()}
+
+
+@app.post("/api/images/refresh")
+async def api_images_refresh():
+    if images.progress["running"]:
+        return {"ok": False, "msg": "Already importing"}
+    asyncio.create_task(images.fetch_all(_client_ref["c"]))
+    return {"ok": True}
+
+
+@app.get("/api/forecast")
+def api_forecast(name: str):
+    return forecast.history_with_forecast(name)
+
+
+# ---------------------------------------------------------------- watchlist
+class WatchItem(BaseModel):
+    item: str
+
+
+@app.get("/api/watchlist")
+def api_watchlist():
+    return analyzer.watchlist()
+
+
+@app.post("/api/watchlist")
+def api_watch_add(w: WatchItem):
+    name = w.item.strip()
+    if not name:
+        raise HTTPException(400, "empty name")
+    db.x("INSERT OR IGNORE INTO watchlist(item,added) VALUES(?,?)", (name, db.now()))
+    return {"ok": True}
+
+
+@app.delete("/api/watchlist")
+def api_watch_del(name: str):
+    db.x("DELETE FROM watchlist WHERE item=?", (name,))
+    return {"ok": True}
+
+
+@app.get("/api/suggest")
+def api_suggest(q: str):
+    terms = search_terms(q)
+    if not terms:
+        return []
+    sql = "SELECT item FROM stats WHERE " + " AND ".join(["item LIKE ?"] * len(terms))
+    return [r["item"] for r in db.q(sql + " ORDER BY volume_30d DESC LIMIT 15",
+                                    [f"%{t}%" for t in terms])]
+
+
+@app.get("/api/status")
+def api_status():
+    return db.q("SELECT * FROM source_status ORDER BY source")
+
+
+# ---------------------------------------------------------------- portfolio
+class Holding(BaseModel):
+    item: str
+    price: float          # in display currency
+    qty: int = 1
+    market: str = ""
+    note: str = ""
+
+
+class Sell(BaseModel):
+    price: float          # in display currency
+    market: str = "skinport"
+
+
+def _to_eur(v):
+    cur = config.cfg.get("display_currency", "SEK").upper()
+    return v / fx.rates.get(cur, 1.0)
+
+
+@app.get("/api/portfolio")
+def api_portfolio():
+    return portfolio.summary()
+
+
+@app.post("/api/portfolio/holdings")
+def api_hold_add(h: Holding):
+    return {"id": portfolio.add(h.item.strip(), round(_to_eur(h.price), 2), h.qty, h.market, h.note)}
+
+
+@app.post("/api/portfolio/holdings/{hid}/sell")
+def api_hold_sell(hid: int, s: Sell):
+    portfolio.sell(hid, round(_to_eur(s.price), 2), s.market)
+    return {"ok": True}
+
+
+@app.delete("/api/portfolio/holdings/{hid}")
+def api_hold_del(hid: int):
+    portfolio.delete(hid)
+    return {"ok": True}
+
+
+# ---------------------------------------------------------------- backtesting
+@app.get("/api/backtest")
+def api_backtest(min_discount: float = 15, min_score: float = 45, hold_days: int = 7,
+                 sell_market: str = "skinport", source: str = ""):
+    return backtest.run(min_discount, min_score, hold_days, sell_market, source)
+
+
+@app.get("/api/backtest/grid")
+def api_backtest_grid(hold_days: int = 7, sell_market: str = "skinport"):
+    return backtest.grid(hold_days, sell_market)

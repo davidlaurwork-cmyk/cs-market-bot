@@ -1,0 +1,97 @@
+# ============================================================
+#  CS2 Market Bot v2 – settings
+#  Edit, then restart:  docker compose restart
+# ============================================================
+
+display_currency: SEK        # SEK, EUR or USD (prices are stored in EUR)
+
+# ---------- Data sources (all free) ----------
+sources:
+  skinport:
+    enabled: true
+    poll_seconds: 300        # whole market, Skinport caches ~5 min
+  skinport_sales:
+    enabled: true
+    poll_seconds: 3600       # sales history = the "fair price" base
+  csfloat:
+    enabled: true
+    api_key: ""              # FREE: csfloat.com -> Profile -> Developers -> New key
+    poll_seconds: 120
+    scan_new_listings: true      # snipe fresh listings market-wide (sorted most recent)
+    scan_global_deals: true      # CSFloat's own "highest discount" feed
+  dmarket:
+    enabled: true
+    poll_seconds: 300
+  waxpeer:
+    enabled: true
+    poll_seconds: 600        # whole market price list
+  marketcsgo:
+    enabled: true
+    poll_seconds: 600        # market.csgo.com whole price list
+  images:
+    enabled: true            # download item images to data/images (served by the bot)
+    categories: [Knives, Gloves, Rifles, Snipers, Pistols, SMGs, Heavy]   # or: all
+    size: 128                # pixels; 128 ≈ 70–100 MB for all guns, knives and gloves
+    concurrency: 6
+  steam:
+    enabled: true
+    poll_seconds: 900        # Steam bans IPs that poll too often – keep it slow
+    seconds_between_requests: 6
+
+# ---------- Items you care about (also editable on the dashboard) ----------
+watchlist:
+  - "AK-47 | Redline (Field-Tested)"
+  - "AWP | Asiimov (Field-Tested)"
+  - "M4A1-S | Printstream (Field-Tested)"
+  - "Desert Eagle | Printstream (Field-Tested)"
+  - "Kilowatt Case"
+
+# ---------- Deal detection ----------
+deals:
+  min_discount_pct: 12       # listing must be this % under its fair value
+  min_score: 45              # deal score 0–100 needed to show up as a deal
+  hot_score: 75              # 🔥 hot: highlighted, sound, phone/Telegram/Discord push
+  min_price_eur: 2.0
+  max_price_eur: 5000.0
+  min_weekly_volume: 5       # item must actually sell (Skinport 7-day sales)
+  scan_whole_market: true    # Skinport/Waxpeer/Market.CSGO: all ~25k items, not only watchlist
+  arbitrage_min_profit_pct: 8
+  arbitrage_sell_to_steam: false   # Steam balance can't be cashed out
+  candidate_log_pct: 5       # log everything ≥ this % under fair for backtesting
+
+# Deal score weights (they are scaled to 100 automatically)
+score_weights:
+  discount: 35      # how far under fair value
+  profit: 15        # expected profit after resale fee
+  liquidity: 20     # how fast it sells
+  trend: 10         # price forecast going up or down
+  confidence: 20    # how sure we are about the fair value (data quality, risk flags)
+
+# Seller fees used for profit maths. Check each site – fees change.
+fees:
+  steam: 0.15
+  skinport: 0.08
+  csfloat: 0.02
+  dmarket: 0.05
+  waxpeer: 0.06
+  marketcsgo: 0.05
+
+# ---------- Portfolio ----------
+portfolio:
+  steam_id64: ""            # your SteamID64 (steamid.io). Inventory must be public.
+  inventory_poll_hours: 6
+  sell_fee_market: skinport  # fee used for "value after selling"
+
+# ---------- Notifications (all optional, all free) ----------
+notify:
+  min_score: 75              # only push deals at/above this score
+  ntfy_enabled: false
+  ntfy_server: "https://ntfy.sh"
+  ntfy_topic: "cs-deals-change-me-8f3k2"
+  discord_webhook: ""        # Server Settings -> Integrations -> Webhooks -> Copy URL
+  telegram:
+    enabled: false
+    bot_token: ""            # from @BotFather
+    allowed_chat_ids: []     # send /start to your bot, it replies with your chat id
+
+history_days: 180

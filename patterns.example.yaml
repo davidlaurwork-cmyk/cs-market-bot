@@ -1,0 +1,32 @@
+# ============================================================
+#  Rare patterns (paint seeds) the bot should watch for.
+#  When a listing has one of these seeds it is flagged as a
+#  "rare pattern" deal – these sell far above the normal price,
+#  so a normal-priced listing of one is a huge find.
+#
+#  The seeds below are commonly cited community examples, NOT a
+#  verified list. Check a pattern database (e.g. csbluegem.com or
+#  the CSFloat pattern pages) and edit/add your own.
+#
+#  match:      text that must be in the item name
+#  seeds:      paint seeds
+#  multiplier: CONSERVATIVE value vs a normal copy (used for the fair price)
+# ============================================================
+patterns:
+  - label: "AK-47 blue gem (tier 1)"
+    match: "AK-47 | Case Hardened"
+    seeds: [661, 670, 321, 151, 955, 179, 387, 555]
+    multiplier: 3.0
+
+  - label: "Karambit blue gem"
+    match: "Karambit | Case Hardened"
+    seeds: [387, 269, 442, 463]
+    multiplier: 2.0
+
+  - label: "Five-SeveN blue gem"
+    match: "Five-SeveN | Case Hardened"
+    seeds: [278, 690, 868, 363]
+    multiplier: 2.0
+
+# Floats this close to the bottom of their wear range count as "top float"
+top_float_fraction: 0.02

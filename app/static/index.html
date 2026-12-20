@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#07080c">
+<title>CS2 Market Bot</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/static/style.css">
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chartjs-adapter-date-fns@3.0.0/dist/chartjs-adapter-date-fns.bundle.min.js"></script>
+</head>
+<body>
+<header class="topbar">
+  <a class="logo" href="#discover" aria-label="CS2 Market Bot">
+    <svg viewBox="0 0 32 32"><path d="M4 23 L13 9 L18 16 L22 11 L28 23" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linejoin="round" stroke-linecap="round"/><circle cx="22" cy="11" r="2.8" fill="#e4ae39"/></svg>
+  </a>
+  <nav id="nav">
+    <button data-tab="discover">Discover</button>
+    <button data-tab="deals">Deals<em id="navDealCount"></em></button>
+    <button data-tab="heatmap">Heatmap</button>
+    <button data-tab="analytics">Analytics</button>
+    <button data-tab="portfolio">Portfolio</button>
+    <button data-tab="backtest">Backtest</button>
+    <button data-tab="watch">Watchlist</button>
+    <button data-tab="status">Status</button>
+    <span class="nav-ind" id="navInd"></span>
+  </nav>
+  <div class="tb-right">
+    <button class="icon-btn" id="gSearchBtn" title="Search any item (/)"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg></button>
+    <div class="pillbox" title="Display currency"><span id="curTxt">SEK</span></div>
+    <button class="hotbtn" id="hotBtn" title="Hot deals in the last 24 hours"><svg viewBox="0 0 24 24"><path d="M12 3c1 4 5 5 5 10a5 5 0 0 1-10 0c0-2 1-3 2-4 0 2 1 3 2 3 0-3-1-6 1-9z"/></svg><span id="hotTxt">0</span> hot</button>
+    <div class="livechip"><span class="dot" id="liveDot"></span><span id="liveTxt">Connecting</span></div>
+  </div>
+</header>
+
+<div class="tickerbar">
+  <div class="tk-label">Movers 24h</div>
+  <div class="tk-track"><div class="tk-inner" id="ticker"></div></div>
+</div>
+
+<main id="main">
+<!-- DISCOVER -->
+<section id="tab-discover" class="view">
+  <div class="dhead">
+    <div class="dtabs" id="dTabs">
+      <button data-v="top" class="on">Top</button><button data-v="trending">Trending</button><button data-v="deals">Deals</button><button data-v="lows">New lows</button><button data-v="watch">Watchlist</button>
+    </div>
+    <div class="tfs" id="dTf"><button data-v="24h" class="on">24h</button><button data-v="7d">7d</button><button data-v="30d">30d</button></div>
+    <div class="dsearch"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><input id="dQ" placeholder="Filter, e.g. ak redline ft" autocomplete="off"></div>
+    <div class="dright">
+      <span class="dcount" id="dCount"></span>
+      <div class="presets" id="dPrice"></div>
+    </div>
+  </div>
+  <div class="dbody">
+    <aside class="rail" id="rail">
+<button data-cat="" title="All" class="on"><svg viewBox="0 0 24 24"><text x="12" y="16" text-anchor="middle" font-size="9" font-weight="700" fill="currentColor" stroke="none">ALL</text></svg></button>
+<button data-cat="Knives" title="Knives" class=""><svg viewBox="0 0 24 24"><path d="M3 21l9-9M12 12l7.5-7.5c1 2 .5 5-1.5 7L13 16z"/></svg></button>
+<button data-cat="Gloves" title="Gloves" class=""><svg viewBox="0 0 24 24"><path d="M7 21v-8l-2-3V6M7 13V4M10 13V3M13 13V4M16 14V7l2 2v5c0 4-3 7-7 7H7"/></svg></button>
+<button data-cat="Rifles" title="Rifles" class=""><svg viewBox="0 0 24 24"><path d="M2 11h14l2-2h4v3l-5 1-1 3h-3l-1-2H8l-2 4H3l1-4H2z"/></svg></button>
+<button data-cat="Snipers" title="Snipers" class=""><svg viewBox="0 0 24 24"><path d="M2 12h20M6 12v3M16 9h4v3M9 9h4"/><circle cx="11" cy="8" r="1.5"/></svg></button>
+<button data-cat="Pistols" title="Pistols" class=""><svg viewBox="0 0 24 24"><path d="M3 7h16v4h-9l-1 2H7l-1 5H3l1-6H3z"/></svg></button>
+<button data-cat="SMGs" title="SMGs" class=""><svg viewBox="0 0 24 24"><path d="M3 9h15v3h-6l-1 2h-2v4H6v-4H4zM18 10h3"/></svg></button>
+<button data-cat="Heavy" title="Heavy" class=""><svg viewBox="0 0 24 24"><path d="M2 10h17l3 2-3 2H9l-1 4H5l1-4H2z"/></svg></button>
+<button data-cat="Stickers" title="Stickers" class=""><svg viewBox="0 0 24 24"><path d="M5 4h14v9l-6 7H5z"/><path d="M13 20v-7h6"/></svg></button>
+<button data-cat="Cases" title="Cases" class=""><svg viewBox="0 0 24 24"><rect x="3" y="7" width="18" height="12" rx="2"/><path d="M3 12h18M10 12v2h4v-2"/></svg></button>
+<button data-cat="Charms" title="Charms" class=""><svg viewBox="0 0 24 24"><circle cx="12" cy="15" r="5"/><path d="M12 10V3M9 5l3-2 3 2"/></svg></button>
+<button data-cat="Agents" title="Agents" class=""><svg viewBox="0 0 24 24"><circle cx="12" cy="7" r="4"/><path d="M4 21c1-5 4-7 8-7s7 2 8 7"/></svg></button>
+<button data-cat="Other" title="Other" class=""><svg viewBox="0 0 24 24"><circle cx="6" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="18" cy="12" r="1.5"/></svg></button>
+    </aside>
+    <div class="grid-panel">
+      <div class="ghead" id="gHead">
+        <div data-s="name">Item</div><div>30 days</div><div data-s="price" class="r">Price</div><div class="r">Fair value</div>
+        <div data-s="turnover" class="r">Turnover 7d</div><div data-s="sold" class="r">Sold</div><div>Signals</div><div class="r">Action</div>
+      </div>
+      <div class="gbody" id="gBody"></div>
+    </div>
+  </div>
+</section>
+
+<!-- DEALS -->
+<section id="tab-deals" class="view page hidden">
+  <header class="vh"><div><h1>Deals</h1><p>Listings priced under their fair value, graded by how good the deal is.</p></div>
+    <div class="grades" id="grades"></div></header>
+  <div class="kpis" id="dealStats"></div>
+  <div class="panel">
+    <div class="toolbar">
+      <div class="seg" id="segKind"><button data-v="" class="on">All</button><button data-v="underpriced">Underpriced</button><button data-v="arbitrage">Arbitrage</button><button data-v="rare_pattern">Rare pattern</button></div>
+      <select id="fSource" aria-label="Market"><option value="">All markets</option></select>
+      <select id="fHours" aria-label="Time range"><option value="6">Last 6 hours</option><option value="24">Last 24 hours</option><option value="168" selected>Last 7 days</option><option value="720">Last 30 days</option><option value="87600">All time</option></select>
+      <select id="fSort" aria-label="Sort"><option value="ts">Newest first</option><option value="score">Best grade first</option></select>
+      <label class="range">Min score <input type="range" id="fScore" min="0" max="100" value="0"><output id="fScoreV">0</output></label>
+      <label class="tog"><input type="checkbox" id="fHot"><i></i>Hot only</label>
+      <label class="tog"><input type="checkbox" id="fSound" checked><i></i>Sound</label>
+      <a class="lnk" href="/api/deals.csv" download>Export log</a>
+      <input type="hidden" id="fKind" value="">
+    </div>
+    <div class="tw"><table class="deals"><thead><tr><th>Grade</th><th>Item</th><th>Market</th><th class="n">Price</th><th class="n">Fair / sell</th><th class="n">Gap</th><th class="n">Profit</th><th class="hide-m">Why</th><th></th></tr></thead>
+    <tbody id="dealRows"></tbody></table></div>
+  </div>
+</section>
+
+<!-- HEATMAP -->
+<section id="tab-heatmap" class="view page hidden">
+  <header class="vh"><div><h1>Heatmap</h1><p>Size is 7-day turnover. Colour is today's median against the 7-day median.</p></div>
+    <div class="legend"><span>−10%</span><i style="background:#9b2c2c"></i><i style="background:#5a2d33"></i><i style="background:#2a313c"></i><i style="background:#22553a"></i><i style="background:#2f8a4e"></i><span>+10%</span></div></header>
+  <div class="panel flush"><div id="heat"></div></div>
+</section>
+
+<!-- ANALYTICS -->
+<section id="tab-analytics" class="view page hidden">
+  <header class="vh"><div><h1>Analytics</h1><p>What's moving across the whole market today.</p></div></header>
+  <div class="kpis" id="anTotals"></div>
+  <div class="cols3">
+    <div class="panel"><h2>Rising</h2><table class="compact"><tbody id="anUp"></tbody></table></div>
+    <div class="panel"><h2>Falling</h2><table class="compact"><tbody id="anDown"></tbody></table></div>
+    <div class="panel"><h2>Biggest turnover</h2><table class="compact"><tbody id="anVol"></tbody></table></div>
+  </div>
+  <div class="cols2">
+    <div class="panel"><h2>Deals by market</h2><table class="compact"><thead><tr><th>Market</th><th class="n">Deals</th><th class="n">Avg gap</th><th class="n">Avg score</th></tr></thead><tbody id="anSrc"></tbody></table></div>
+    <div class="panel"><h2>Deals by type</h2><div class="chartbox short"><canvas id="anKind"></canvas></div></div>
+  </div>
+</section>
+
+<!-- PORTFOLIO -->
+<section id="tab-portfolio" class="view page hidden">
+  <header class="vh"><div><h1>Portfolio</h1><p>Your Steam inventory and the trades you've logged.</p></div></header>
+  <div class="kpis" id="pfStats"></div>
+  <div class="panel"><h2>Value over time</h2><div class="chartbox"><canvas id="pfChart"></canvas></div></div>
+  <div class="panel">
+    <h2>My trades</h2>
+    <div class="toolbar">
+      <input id="hItem" list="wSug" placeholder="Item name" class="grow">
+      <input id="hPrice" type="number" step="0.01" placeholder="Buy price" style="width:150px">
+      <input id="hQty" type="number" value="1" min="1" style="width:72px" aria-label="Quantity">
+      <select id="hMarket" aria-label="Bought on"></select>
+      <button class="btn" id="hAdd">Log buy</button>
+    </div>
+    <div class="tw"><table><thead><tr><th>Item</th><th class="n">Qty</th><th class="n">Bought</th><th class="n">Now</th><th class="n">P&amp;L after fee</th><th class="n">ROI</th><th>Market</th><th></th></tr></thead><tbody id="hOpen"></tbody></table></div>
+    <h3>Closed trades</h3>
+    <div class="tw"><table><thead><tr><th>Item</th><th class="n">Bought</th><th class="n">Sold</th><th class="n">Profit</th><th class="n">ROI</th><th></th></tr></thead><tbody id="hClosed"></tbody></table></div>
+  </div>
+  <div class="panel">
+    <h2>Steam inventory <small id="invInfo"></small></h2>
+    <div class="tw"><table><thead><tr><th>Item</th><th class="n">Qty</th><th class="n">Fair each</th><th class="n">Cheapest ask</th><th class="n">Steam</th><th class="n">Total</th></tr></thead><tbody id="invRows"></tbody></table></div>
+  </div>
+</section>
+
+<!-- BACKTEST -->
+<section id="tab-backtest" class="view page hidden">
+  <header class="vh"><div><h1>Backtest</h1><p id="bInfo">What would you have earned buying every matching deal and selling it a few days later?</p></div></header>
+  <div class="panel">
+    <div class="toolbar">
+      <label class="fld">Min gap %<input id="bDisc" type="number" value="15"></label>
+      <label class="fld">Min score<input id="bScore" type="number" value="45"></label>
+      <label class="fld">Hold days<input id="bHold" type="number" value="7"></label>
+      <label class="fld">Sell on<select id="bSell"></select></label>
+      <label class="fld">Bought on<select id="bSrc"><option value="">Any market</option></select></label>
+      <button class="btn" id="bRun">Run backtest</button>
+    </div>
+  </div>
+  <div class="kpis" id="bStats"></div>
+  <div class="cols2">
+    <div class="panel"><h2>Cumulative profit</h2><div class="chartbox"><canvas id="bChart"></canvas></div></div>
+    <div class="panel"><h2>Average ROI by rule</h2><div id="bGrid" class="tw"></div></div>
+  </div>
+  <div class="cols2">
+    <div class="panel"><h2>Best trades</h2><table class="compact"><tbody id="bBest"></tbody></table></div>
+    <div class="panel"><h2>Worst trades</h2><table class="compact"><tbody id="bWorst"></tbody></table></div>
+  </div>
+</section>
+
+<!-- WATCHLIST -->
+<section id="tab-watch" class="view page hidden">
+  <header class="vh"><div><h1>Watchlist</h1><p>Checked on every market, including Steam and float data from CSFloat and DMarket.</p></div></header>
+  <div class="panel">
+    <div class="toolbar">
+      <div class="search grow"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg><input id="wAdd" list="wSug" placeholder="Add an item, e.g. AK-47 | Redline (Field-Tested)"></div>
+      <datalist id="wSug"></datalist>
+      <button class="btn" id="wBtn">Add to watchlist</button>
+    </div>
+    <div class="tw"><table><thead><tr><th>Item</th><th>Cheapest on</th><th class="n">Price</th><th>Trend</th><th class="n">7-day forecast</th><th>Liquidity</th><th></th></tr></thead><tbody id="wRows"></tbody></table></div>
+  </div>
+</section>
+
+<!-- STATUS -->
+<section id="tab-status" class="view page hidden">
+  <header class="vh"><div><h1>Status</h1><p>Whether each market is answering. Errors say what to fix.</p></div></header>
+  <div class="panel imgpanel" id="imgPanel">
+    <div class="ip-head"><div><h2>Item images</h2><p class="mute small" id="imgTxt">Checking…</p></div><button class="btn" id="imgBtn">Check for new images</button></div>
+    <div class="ipbar"><i id="imgBar"></i></div>
+  </div>
+  <div class="srcgrid" id="stRows"></div>
+</section>
+</main>
+
+<footer class="statusbar">
+  <div class="sb-l">
+    <span class="sb-item"><span class="dot" id="sbDot"></span><b id="sbLive">–</b> markets live</span>
+    <span class="sb-item" id="sbItems"></span>
+    <span class="sb-item" id="sbListings"></span>
+    <span class="sb-item" id="sbTurnover"></span>
+  </div>
+  <div class="sb-r">
+    <span class="sb-item" id="sbDeals"></span>
+    <span class="sb-item" id="sbFx"></span>
+    <span class="sb-item" id="sbFeed"></span>
+  </div>
+</footer>
+
+<div id="gsearch" class="hidden"><div class="gs-box"><div class="dsearch big"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><input id="gsInput" placeholder="Search every CS2 item" autocomplete="off"></div><div id="gsList"></div></div></div>
+<div id="modal" role="dialog" aria-modal="true"><div class="sheet" id="mBody"></div></div>
+<div id="toasts" aria-live="polite"></div>
+<script src="/static/app.js"></script>
+<script src="/static/discover.js"></script>
+</body>
+</html>

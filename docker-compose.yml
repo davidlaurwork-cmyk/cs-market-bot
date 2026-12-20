@@ -1,0 +1,16 @@
+services:
+  cs-market-bot:
+    build: .
+    container_name: cs-market-bot
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    volumes:
+      - ./data:/bot/data
+      - ./config.yaml:/bot/config.yaml:ro      # your settings (not in git)
+      - ./patterns.yaml:/bot/patterns.yaml:ro  # your rare patterns (not in git)
+    logging:                                   # keep Docker logs from growing forever
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
