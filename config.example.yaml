@@ -10,6 +10,10 @@ sources:
   skinport:
     enabled: true
     poll_seconds: 300        # whole market, Skinport caches ~5 min
+    # Optional: your Skinport API key (skinport.com -> Settings -> API). With it, Skinport counts
+    # the bot's requests against your key instead of your home connection.
+    client_id: ""
+    client_secret: ""
   skinport_live:
     enabled: true            # Skinport's live sale feed -> the "Live sales" tab (no key needed)
   skinport_sales:

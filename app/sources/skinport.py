@@ -18,28 +18,46 @@ class RateLimited(RuntimeError):
     pass
 
 
+def _auth():
+    """Your own Skinport API key: requests then count against the key's own limit instead of
+    your home network's (docs.skinport.com/introduction/rate-limits)."""
+    import base64
+    c = config.src("skinport")
+    cid, sec = str(c.get("client_id") or "").strip(), str(c.get("client_secret") or "").strip()
+    if not (cid and sec):
+        return {}
+    return {"Authorization": "Basic " + base64.b64encode(f"{cid}:{sec}".encode()).decode()}
+
+
 async def _get(client, path, params, min_gap):
     """GET with Skinport's limits respected across restarts: the API allows 8 requests per 5 min
     and caches for 5 min, so asking sooner than min_gap after the last call (even from before a
     restart/update) only burns the allowance. Returns None when it's too soon to ask again."""
+    # /items and /sales/history share 8 requests per fixed 5-minute window, and every request sent
+    # while limited extends the block by a whole window – so after a 429 we stay completely quiet.
+    import random
     import time
-    key = f"skinport_last:{path}"
-    last = float(db.kv_get(key, 0) or 0)
-    if time.time() - last < min_gap:
+    now = time.time()
+    if now < float(db.kv_get("skinport_quiet_until", 0) or 0):
         return None
-    db.kv_set(key, str(time.time()))
-    r = await client.get(f"{BASE}{path}", params=params, headers=HEADERS, timeout=90)
+    key = f"skinport_last:{path}"
+    if now - float(db.kv_get(key, 0) or 0) < min_gap + random.uniform(0, 30):
+        return None
+    db.kv_set(key, str(now))
+    r = await client.get(f"{BASE}{path}", params=params, headers={**HEADERS, **_auth()}, timeout=90)
     if r.status_code == 429:
-        wait = int(r.headers.get("retry-after") or 300)
-        db.kv_set(key, str(time.time() + wait - min_gap))       # don't ask again before Retry-After
-        raise RateLimited(f"Skinport rate limit – keeping the last prices, retrying in ~{max(1, round(wait / 60))} min")
+        wait = max(int(r.headers.get("retry-after") or 0), 420)
+        db.kv_set("skinport_quiet_until", str(time.time() + wait))
+        raise RateLimited(f"Skinport rate limit – keeping the last prices, asking again in ~{round(wait / 60)} min")
+    if r.status_code == 401:
+        raise RuntimeError("Skinport rejected the API key in config.yaml (skinport.client_id / client_secret)")
     r.raise_for_status()
     return r
 
 
 async def fetch_items(client):
     cur = _cur()
-    r = await _get(client, "/items", {"app_id": 730, "currency": cur, "tradable": 0}, 290)
+    r = await _get(client, "/items", {"app_id": 730, "currency": cur, "tradable": 0}, 330)
     if r is None:
         return None
     out = []
