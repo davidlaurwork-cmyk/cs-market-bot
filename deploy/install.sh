@@ -53,7 +53,7 @@ Type=oneshot
 User=$USER
 SupplementaryGroups=docker
 WorkingDirectory=$DIR
-ExecStart=$DIR/deploy/update.sh
+ExecStart=/bin/bash $DIR/deploy/update.sh
 TimeoutStartSec=900
 EOF
 sudo tee /etc/systemd/system/cs-market-bot-update.timer >/dev/null <<EOF
