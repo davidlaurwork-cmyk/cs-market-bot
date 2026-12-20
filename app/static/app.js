@@ -132,6 +132,9 @@ function mkChart(id, cfg) { if (charts[id]) charts[id].destroy(); if (!window.Ch
 
 // ---------------------------------------------------------------- navigation
 const LOADERS = {};
+// TV mode (/tv): the mini PC's own screen shows only Live sales, big and hands-free
+const TV = location.pathname.replace(/\/$/, "") === "/tv" || new URLSearchParams(location.search).has("tv");
+if (TV) document.body.classList.add("tv");
 $$("#nav button").forEach(b => b.onclick = () => showTab(b.dataset.tab));
 function moveInd() { const on = $("#nav button.on"), ind = $("#navInd"); if (!on) { ind.style.width = 0; return; } ind.style.left = on.offsetLeft + 8 + "px"; ind.style.width = on.offsetWidth - 16 + "px"; }
 function showTab(t) {
@@ -440,7 +443,7 @@ async function openItem(name) {
   $("#hPrice").placeholder = `Buy price (${CUR})`;
   connectWS();
   const start = location.hash.slice(1);
-  showTab(LOADERS[start] ? start : "discover");
+  if (TV) (window.startTV ? startTV() : addEventListener("load", () => startTV())); else showTab(LOADERS[start] ? start : "discover");
   $("#curTxt").textContent = CUR;
   initDiscover();
   loadTicker(); loadSummary();

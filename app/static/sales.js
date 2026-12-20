@@ -6,12 +6,13 @@ const S = {seen: +(localStorage.getItem("salesSeen") || 0), latest: 0, oldest: 0
 const salesOpen = () => !$("#tab-sales").classList.contains("hidden");
 
 function saleRow(r, fresh) {
-  const n = splitName(r.item), rc = r.rarity_color || "#3a3f4b", isNew = r.id > S.seen;
+  const n = splitName(r.item), rc = r.rarity_color || "#3a3f4b", isNew = !TV && r.id > S.seen;
   const vs = r.vs_median == null ? `<span class="mute">–</span>`
     : `<span class="${r.vs_median <= -3 ? "up" : r.vs_median >= 3 ? "down" : "mute"}" title="Compared with the 7-day median sale price on Skinport (${money(r.median_7d)})">${r.vs_median > 0 ? "+" : ""}${r.vs_median.toFixed(1)}%</span>`;
   const extra = [r.wear != null ? `Float ${r.wear.toFixed(4)}` : "", r.pattern != null ? `Pattern ${r.pattern}` : "",
     r.stickers?.length ? `${r.stickers.length} sticker${r.stickers.length > 1 ? "s" : ""}` : ""].filter(Boolean).join(", ");
-  return `<div class="srow${isNew ? " new" : ""}${fresh ? " fresh" : ""}" data-id="${r.id}" data-item="${esc(r.item)}">
+  const big = r.price_eur * RATE >= (CUR === "SEK" ? 10000 : 1000);
+  return `<div class="srow${isNew ? " new" : ""}${fresh ? " fresh" : ""}${big ? " big" : ""}" data-id="${r.id}" data-item="${esc(r.item)}">
     <div class="thumb" style="--rc:${rc}">${imgTag(r.image, r.image_fallback)}</div>
     <div class="it"><div class="l1"><b title="${esc(r.item)}">${esc(n.main)}${n.sub ? `<span> ${esc(n.sub)}</span>` : ""}</b>${n.st ? `<span class="tag st">ST</span>` : ""}${n.sv ? `<span class="tag sv">SV</span>` : ""}${isNew ? `<span class="tag nw">New</span>` : ""}</div>
       <div class="l2 mute small" title="${esc((r.stickers || []).join(", "))}">${esc(extra || "Sold on Skinport")}</div></div>
@@ -30,12 +31,12 @@ function salesQuery(extra = {}) {
 function salesKpis(res) {
   const since = Math.max(0, (res.latest_id || 0) - S.seen);
   kpis($("#sKpis"), [
-    ["Sold since your last check", S.seen ? since : null, x => fmtNum(Math.round(x), 0)],
+    TV ? ["Sold in the last 24 h", res.day.n] : ["Sold since your last check", S.seen ? since : null, x => fmtNum(Math.round(x), 0)],
     ["Sold in the last hour", res.hour.n],
     ["Value sold, last hour", res.hour.v, moneyC],
     ["Most expensive, last hour", res.hour.top || null, money],
     ["Value sold, last 24 h", res.day.v, moneyC]]);
-  if (!S.seen) $("#sKpis .kpi b").innerHTML = `<small class="mute">First visit</small>`;
+  if (!S.seen && !TV) $("#sKpis .kpi b").innerHTML = `<small class="mute">First visit</small>`;
   const f = $("#sFeed");
   f.classList.toggle("on", !!res.connected);
   f.querySelector("span:last-child").textContent = res.connected ? "Live" : "Connecting to Skinport";
@@ -44,6 +45,7 @@ function salesKpis(res) {
 
 function divider() {
   $("#sRows .sdiv")?.remove();
+  if (TV) return;
   const firstOld = [...$$("#sRows .srow")].find(e => +e.dataset.id <= S.seen);
   if (firstOld && firstOld.previousElementSibling)
     firstOld.insertAdjacentHTML("beforebegin", `<div class="sdiv"><span>Your last check</span></div>`);
@@ -88,7 +90,7 @@ window.onLiveSales = sales => {
   if (!fresh.length) return;
   box.insertAdjacentHTML("afterbegin", fresh.map(r => saleRow(r, true)).join(""));
   fresh.forEach(r => S.rows.set(r.id, r));
-  [...box.querySelectorAll(".srow")].slice(400).forEach(e => e.remove());   // keep the page light
+  [...box.querySelectorAll(".srow")].slice(TV ? 60 : 400).forEach(e => e.remove());   // keep the page light
   clearTimeout(S.timer); S.timer = setTimeout(async () => salesKpis(await api("/api/sales?limit=1")), 1500);
 };
 
@@ -120,3 +122,15 @@ LOADERS.sales = async function () {
   S.wasOpen = true;
   await loadSales();
 };
+
+// ---------------------------------------------------------------- TV mode
+function startTV() {
+  showTab("sales");
+  const clock = () => $("#tvClock").textContent = new Date().toLocaleTimeString("sv-SE", {hour: "2-digit", minute: "2-digit"});
+  clock(); setInterval(clock, 10000);
+  setInterval(async () => salesKpis(await api("/api/sales?limit=1")), 60000);
+  // a screen that runs for weeks: reload every 6 h, and if the live connection stays down 2 min
+  setTimeout(() => location.reload(), 6 * 3600 * 1000);
+  let down = 0;
+  setInterval(() => { down = $("#liveDot").classList.contains("on") ? 0 : down + 1; if (down >= 4) location.reload(); }, 30000);
+}

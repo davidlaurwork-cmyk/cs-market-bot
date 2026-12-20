@@ -230,6 +230,12 @@ def index():
     return FileResponse(STATIC / "index.html")
 
 
+@app.get("/tv")
+def tv():
+    """Full-screen Live sales only – what the mini PC's own monitor shows."""
+    return FileResponse(STATIC / "index.html")
+
+
 @app.websocket("/ws")
 async def ws(websocket: WebSocket):
     await websocket.accept()
