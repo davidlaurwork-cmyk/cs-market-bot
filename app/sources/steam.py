@@ -99,7 +99,7 @@ async def sweep(client, pages, gap):
     so a full pass takes a few hours at a polite pace without tripping Steam's limit."""
     import time
     out = []
-    if pages <= 0 or time.time() < state["cool_until"]:
+    if pages <= 0 or state.get("sweep_gone") or time.time() < state["cool_until"]:
         return out
     gap = max(gap, state["gap"] or 0)
     for _ in range(pages):
@@ -109,6 +109,9 @@ async def sweep(client, pages, gap):
                              headers=UA, timeout=30)
         if r.status_code == 429:
             _hit_limit(gap)
+            break
+        if r.status_code == 404:              # removed in Valve's Nov 2026 market rebuild
+            state["sweep_gone"] = True
             break
         r.raise_for_status()
         d = r.json()

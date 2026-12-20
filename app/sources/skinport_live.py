@@ -11,7 +11,23 @@ from .. import db, fx, config
 log = logging.getLogger("skinport_live")
 SUPPORTED = {"AUD", "BRL", "CAD", "CHF", "CNY", "CZK", "DKK", "EUR", "GBP", "HRK", "NOK", "PLN", "RUB", "SEK", "TRY", "USD"}
 URL = "https://skinport.com"
-stats = {"connected": False, "sold": 0, "since": None}
+stats = {"connected": False, "sold": 0, "since": None, "tries": 0}
+# Skinport sits behind Cloudflare, which is stricter with obvious bots on the websocket upgrade
+BROWSER = {"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36",
+           "Origin": "https://skinport.com", "Accept-Language": "en-US,en;q=0.9"}
+
+
+async def _probe(url):
+    """Why did the connection fail? Ask the socket.io handshake directly and report the HTTP status."""
+    import httpx
+    try:
+        async with httpx.AsyncClient(timeout=15, headers=BROWSER) as c:
+            r = await c.get(url.rstrip("/") + "/socket.io/", params={"EIO": 4, "transport": "polling"})
+        if r.status_code == 200:
+            return "handshake OK, websocket upgrade refused"
+        return f"Skinport answered HTTP {r.status_code}" + (" (Cloudflare block)" if "cloudflare" in r.text.lower() or r.status_code in (403, 503) else "")
+    except Exception as e:  # noqa
+        return f"{e.__class__.__name__}: {e}"
 
 
 def _cur():
@@ -87,8 +103,10 @@ async def run(on_sales):
 
         try:
             url = config.src("skinport_live").get("url", URL)
-            await sio.connect(url, transports=["websocket"], wait_timeout=20,
-                              headers={**UA, "Origin": URL})
+            stats["tries"] += 1
+            # alternate: plain websocket (what Skinport's docs use), then polling-then-upgrade
+            transports = ["websocket"] if stats["tries"] % 2 else ["polling", "websocket"]
+            await sio.connect(url, transports=transports, wait_timeout=20, headers=BROWSER)
             delay = 5
             await done.wait()
         except asyncio.CancelledError:
@@ -96,8 +114,9 @@ async def run(on_sales):
             raise
         except Exception as e:  # noqa
             stats["connected"] = False
-            log.warning("skinport live feed: %s", e)
-            db.status_err("skinport_live", f"Live sale feed: {e} – reconnecting")
+            why = await _probe(config.src("skinport_live").get("url", URL))
+            log.warning("skinport live feed: %s (%s)", e, why)
+            db.status_err("skinport_live", f"Live sale feed: {e} ({why}) – reconnecting")
         finally:
             try:
                 await sio.disconnect()

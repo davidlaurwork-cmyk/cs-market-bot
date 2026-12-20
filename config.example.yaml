@@ -53,7 +53,6 @@ sources:
     enabled: true
     poll_seconds: 900        # Steam bans IPs that poll too often – keep it slow
     seconds_between_requests: 12   # slows down further by itself if Steam answers 429
-    market_pages_per_run: 15       # whole Steam market, 100 items per page (~250 pages = full pass)
 
 # ---------- Items you care about (also editable on the dashboard) ----------
 # Starter list, only used the very first time the bot runs. After that, star/unstar on the dashboard.

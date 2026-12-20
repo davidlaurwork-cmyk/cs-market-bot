@@ -82,11 +82,14 @@ def make_jobs(client):
     async def j_sales():
         await fx.refresh(client)              # convert with the same rate the dashboard shows
         n = await skinport.fetch_sales(client)
-        db.status_ok("skinport_sales", n)
+        if n is not None:
+            db.status_ok("skinport_sales", n)
 
     async def j_skinport():
         await fx.refresh(client)
-        await handle(client, "skinport", await skinport.fetch_items(client))
+        offers = await skinport.fetch_items(client)
+        if offers is not None:                 # None = asked too recently (e.g. right after an update)
+            await handle(client, "skinport", offers)
 
     async def j_csfloat():
         c = config.src("csfloat")
@@ -125,7 +128,7 @@ def make_jobs(client):
         gap = float(c.get("seconds_between_requests", 12))
         # whole market (USD, 100 per request) first, then the watchlist in your own currency,
         # so watched items end up with Steam's exact kronor price
-        got = {o["item"]: o for o in await steam.sweep(client, int(c.get("market_pages_per_run", 15)), gap)}
+        got = {o["item"]: o for o in await steam.sweep(client, int(c.get("market_pages_per_run", 0)), gap)}
         try:
             got.update({o["item"]: o for o in await steam.fetch(client, analyzer.watchlist(), gap)})
         except steam.RateLimited:

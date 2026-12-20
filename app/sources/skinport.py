@@ -14,11 +14,34 @@ BASE = "https://api.skinport.com/v1"
 HEADERS = {**UA, "Accept-Encoding": "br"}
 
 
+class RateLimited(RuntimeError):
+    pass
+
+
+async def _get(client, path, params, min_gap):
+    """GET with Skinport's limits respected across restarts: the API allows 8 requests per 5 min
+    and caches for 5 min, so asking sooner than min_gap after the last call (even from before a
+    restart/update) only burns the allowance. Returns None when it's too soon to ask again."""
+    import time
+    key = f"skinport_last:{path}"
+    last = float(db.kv_get(key, 0) or 0)
+    if time.time() - last < min_gap:
+        return None
+    db.kv_set(key, str(time.time()))
+    r = await client.get(f"{BASE}{path}", params=params, headers=HEADERS, timeout=90)
+    if r.status_code == 429:
+        wait = int(r.headers.get("retry-after") or 300)
+        db.kv_set(key, str(time.time() + wait - min_gap))       # don't ask again before Retry-After
+        raise RateLimited(f"Skinport rate limit – keeping the last prices, retrying in ~{max(1, round(wait / 60))} min")
+    r.raise_for_status()
+    return r
+
+
 async def fetch_items(client):
     cur = _cur()
-    r = await client.get(f"{BASE}/items", params={"app_id": 730, "currency": cur, "tradable": 0},
-                         headers=HEADERS, timeout=60)
-    r.raise_for_status()
+    r = await _get(client, "/items", {"app_id": 730, "currency": cur, "tradable": 0}, 290)
+    if r is None:
+        return None
     out = []
     for it in r.json():
         price = it.get("min_price")
@@ -39,9 +62,9 @@ async def fetch_sales(client):
     """Sales history for every item -> stats table (the 'fair price')."""
     cur = _cur()
     conv = lambda v: fx.to_eur(float(v), cur) if v is not None else None
-    r = await client.get(f"{BASE}/sales/history", params={"app_id": 730, "currency": cur},
-                         headers=HEADERS, timeout=90)
-    r.raise_for_status()
+    r = await _get(client, "/sales/history", {"app_id": 730, "currency": cur}, 1800)
+    if r is None:
+        return None
     rows, daily = [], []
     ts, day = db.now(), db.today()
     for it in r.json():
