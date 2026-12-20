@@ -64,13 +64,13 @@ function drow(r, i) {
       </div>
     </div>
     <div>${spark(r.spark)}</div>
-    <div class="cell"><div class="v1" data-p="${r.price ?? ""}">${money(r.price)}</div><div class="v2">${r.change != null ? pct(r.change) : "–"}</div></div>
+    <div class="cell" title="Final price you pay on ${esc(nm(r.source || ""))}: ${feeNote(r.source)}"><div class="v1" data-p="${r.price ?? ""}">${money(r.price)}</div><div class="v2">${r.change != null ? pct(r.change) : "–"}</div></div>
     <div class="cell"><div class="v1">${money(r.fair)}</div><div class="v2">7-day median</div></div>
     <div class="cell"><div class="v1">${moneyC(r.turnover)}</div><div class="v2">${r.category}</div></div>
     <div class="cell"><div class="v1">${fmtNum(r.volume_7d || 0, 0)}</div><div class="v2"><span class="up">${r.volume_24h ?? 0}</span> today</div></div>
     <div class="sig">${sig.join("")}</div>
     <div class="act"><button class="star ${r.watched ? "on" : ""}" title="${r.watched ? "Remove from" : "Add to"} watchlist" aria-label="Watchlist">${ic("star")}</button>
-      ${r.url ? `<a class="buy" href="${esc(r.url)}" target="_blank" rel="noopener">Buy ${money(r.price)}<small>on ${esc(nm(r.source))}</small></a>` : `<span class="buy off">Not listed</span>`}</div>
+      ${r.url ? `<a class="buy" href="${esc(r.url)}" target="_blank" rel="noopener" title="What you pay on ${esc(nm(r.source))} (${feeNote(r.source)})">Buy ${money(r.price)}<small>on ${esc(nm(r.source))}</small></a>` : `<span class="buy off">Not listed</span>`}</div>
   </div>`;
 }
 const gskel = n => Array.from({length: n}, () => `<div class="gsk"><div style="display:flex;gap:12px;align-items:center"><i class="t"></i><div style="flex:1;display:grid;gap:8px"><i style="width:70%"></i><i style="width:45%"></i><i style="width:55%"></i></div></div><i></i><i></i><i></i><i></i><i></i><i></i><i style="height:36px;border-radius:18px"></i></div>`).join("");

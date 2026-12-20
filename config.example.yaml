@@ -89,6 +89,17 @@ fees:
   csdeals: 0.05
   bitskins: 0.05
 
+# What you pay ON TOP of the listed price at checkout (0.028 = 2.8%).
+# Every price on the dashboard includes this, so it matches the market's checkout.
+# Check each site – fees change. Markets not listed here: 0 (listed price is final).
+buyer_fees:
+  csfloat: 0.028     # card processing at checkout
+  dmarket: 0.025     # buyer fee
+  skinport: 0
+  waxpeer: 0
+# Extra % your payment method adds everywhere (e.g. 1.5 for a card surcharge). 0 = none.
+payment_fee_pct: 0
+
 # ---------- Portfolio ----------
 portfolio:
   steam_id64: ""            # your SteamID64 (steamid.io). Inventory must be public.

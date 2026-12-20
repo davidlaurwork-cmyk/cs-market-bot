@@ -40,3 +40,18 @@ def notify():
 
 def portfolio():
     return cfg.get("portfolio") or {}
+
+
+# What you pay on top of the listed price at checkout (fraction). Verify on each site –
+# defaults: CSFloat ~2.8% card processing, DMarket ~2.5% buyer fee; the rest list final prices.
+DEFAULT_BUYER_FEES = {"csfloat": 0.028, "dmarket": 0.025}
+
+
+def buyer_fee(source):
+    fees = cfg.get("buyer_fees") or {}
+    base = float(fees.get(source, DEFAULT_BUYER_FEES.get(source, 0.0)))
+    return base + float(cfg.get("payment_fee_pct", 0) or 0) / 100
+
+
+def display_currency():
+    return str(cfg.get("display_currency", "SEK")).upper()

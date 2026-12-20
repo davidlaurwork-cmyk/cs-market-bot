@@ -18,10 +18,11 @@ def store(source, offers, wl):
         cur = lowest.get(o["item"])
         if o["price_eur"] and (cur is None or o["price_eur"] < cur["price_eur"]):
             lowest[o["item"]] = o
-    db.xmany("""INSERT INTO latest(source,item,price_eur,qty,url,ts) VALUES(?,?,?,?,?,?)
+    db.xmany("""INSERT INTO latest(source,item,price_eur,qty,url,ts,listed_eur) VALUES(?,?,?,?,?,?,?)
                 ON CONFLICT(source,item) DO UPDATE SET price_eur=excluded.price_eur,
-                qty=excluded.qty, url=excluded.url, ts=excluded.ts""",
-             [(source, o["item"], o["price_eur"], o.get("qty"), o["url"], ts) for o in lowest.values()])
+                qty=excluded.qty, url=excluded.url, ts=excluded.ts, listed_eur=excluded.listed_eur""",
+             [(source, o["item"], o["price_eur"], o.get("qty"), o["url"], ts, o.get("listed_eur", o["price_eur"]))
+              for o in lowest.values()])
     wls = set(wl)
     db.xmany("INSERT INTO history(ts,source,item,price_eur,qty) VALUES(?,?,?,?,?)",
              [(ts, source, o["item"], o["price_eur"], o.get("qty")) for o in lowest.values()
@@ -131,7 +132,8 @@ def find_deals(source, offers, wl):
         if has_attr and o.get("phase"):
             continue                       # other markets' prices aren't per-phase
         if item in wls or source == "csfloat" or source in BULK:
-            sells = db.q("SELECT source, price_eur, qty FROM latest WHERE item=? AND source!=? AND ts>?",
+            sells = db.q("""SELECT source, COALESCE(listed_eur, price_eur) AS price_eur, qty FROM latest
+                            WHERE item=? AND source!=? AND ts>?""",
                          (item, source, db.now() - 7200))
             stv = db.q1("SELECT volume_7d FROM stats WHERE item=?", (item,)) or {}
             if (stv.get("volume_7d") or 0) < min_vol:

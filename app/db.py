@@ -69,6 +69,7 @@ MIGRATIONS = {
               "basis": "TEXT", "sticker_value_eur": "REAL", "forecast_pct": "REAL",
               "liquidity": "REAL", "flags": "TEXT"},
     "stats": {"median_90d": "REAL"},
+    "latest": {"listed_eur": "REAL"},
 }
 
 

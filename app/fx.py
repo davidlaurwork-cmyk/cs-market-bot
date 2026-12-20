@@ -30,3 +30,10 @@ async def refresh(client):
 
 def usd_to_eur(usd):
     return usd / rates["USD"]
+
+
+def to_eur(amount, cur):
+    """Convert an amount in `cur` to EUR with the same rates used for display, so a price
+    fetched in the display currency shows up exactly as the market's own site shows it."""
+    cur = (cur or "EUR").upper()
+    return amount if cur == "EUR" else amount / rates.get(cur, 1.0)

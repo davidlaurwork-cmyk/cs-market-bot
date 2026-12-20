@@ -10,7 +10,11 @@ const REDUCED = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const fmtNum = (v, dec) => v.toLocaleString("sv-SE", {maximumFractionDigits: dec, minimumFractionDigits: dec});
 const moneyC = e => { if (e == null) return "–"; const v = e * RATE, a = Math.abs(v), sfx = CUR === "EUR" ? " €" : CUR === "USD" ? " $" : " kr";
   return (a >= 1e9 ? fmtNum(v / 1e9, 2) + "B" : a >= 1e6 ? fmtNum(v / 1e6, 1) + "M" : a >= 1e4 ? fmtNum(v / 1e3, 0) + "K" : fmtNum(v, CUR === "SEK" ? 0 : 2)) + sfx; };
-const money = e => e == null ? "–" : fmtNum(e * RATE, CUR === "SEK" ? 0 : 2) + (CUR === "EUR" ? " €" : CUR === "USD" ? " $" : " kr");
+// Prices show öre/cents like the markets do (e.g. 332,24 kr); whole numbers from 10 000 up to save space
+const money = e => { if (e == null) return "–"; const v = e * RATE, d = Math.abs(v) < 10000 ? 2 : 0;
+  return fmtNum(v, d) + (CUR === "EUR" ? " €" : CUR === "USD" ? " $" : " kr"); };
+let BUYER_FEES = {};
+const feeNote = src => BUYER_FEES[src] ? `incl. ${fmtNum(BUYER_FEES[src] * 100, 1)}% fee` : "final price";
 const ago = ts => { const s = Date.now() / 1000 - ts; return s < 60 ? "just now" : s < 3600 ? Math.floor(s / 60) + " min ago" : s < 86400 ? Math.floor(s / 3600) + " h ago" : Math.floor(s / 86400) + " d ago"; };
 const pct = v => v == null ? "–" : `<span class="${v >= 0 ? "up" : "down"}">${v > 0 ? "+" : ""}${v}%</span>`;
 // Item pictures: the bot's downloaded copy first, Steam's image server second, else an error note.
@@ -396,7 +400,7 @@ async function openItem(name) {
       <div><h3>Price history and 7-day forecast</h3><div class="chartbox"><canvas id="mDaily"></canvas></div>${f.real_history ? "" : `<p class="small mute">Estimated from 90, 30 and 7-day medians until the bot has 5 days of its own data.</p>`}</div>
       <div><h3>Lowest price per market, last 30 days</h3><div class="chartbox"><canvas id="mIntra"></canvas></div></div>
       <div><h3>Price against float</h3><div class="chartbox"><canvas id="mScatter"></canvas></div></div>
-      <div><h3>Every market right now</h3><table class="compact">${d.prices.map(p => `<tr><td>${nm(p.source)}</td><td class="n cheap">${money(p.price_eur)}</td><td class="small mute">${p.qty ?? 0} listed, ${ago(p.ts)}</td><td class="acts"><a href="${esc(p.url)}" target="_blank" rel="noopener">Open</a></td></tr>`).join("")}</table>
+      <div><h3>Every market right now</h3><table class="compact">${d.prices.map(p => `<tr><td>${nm(p.source)}</td><td class="n cheap">${money(p.price_eur)}</td><td class="small mute">${p.qty ?? 0} listed, ${ago(p.ts)}, ${feeNote(p.source)}</td><td class="acts"><a href="${esc(p.url)}" target="_blank" rel="noopener">Open</a></td></tr>`).join("")}</table>
         ${d.phases.length ? `<h3 style="margin-top:18px">Doppler phases</h3><table class="compact"><thead><tr><th>Phase</th><th class="n">Listings</th><th class="n">Lowest</th><th class="n">Average</th></tr></thead>${d.phases.map(p => `<tr><td>${esc(p.phase)}</td><td class="n">${p.n}</td><td class="n">${money(p.min)}</td><td class="n">${money(p.avg)}</td></tr>`).join("")}</table>` : ""}
       </div>
     </div>
@@ -424,7 +428,7 @@ async function openItem(name) {
 // ---------------------------------------------------------------- boot
 (async () => {
   const c = await api("/api/config");
-  CUR = c.currency; RATE = c.rate; MARKETS = c.markets;
+  CUR = c.currency; RATE = c.rate; MARKETS = c.markets; BUYER_FEES = c.buyer_fees || {};
   const opt = m => `<option value="${m}" ${m === "skinport" ? "selected" : ""}>${nm(m)}</option>`;
   $("#fSource").innerHTML += MARKETS.map(m => `<option value="${m}">${nm(m)}</option>`).join("");
   $("#bSrc").innerHTML += MARKETS.map(m => `<option value="${m}">${nm(m)}</option>`).join("");

@@ -1,13 +1,22 @@
 """Skinport public API – no key needed. Rate limit: 8 requests / 5 min, cached 5 min."""
 from . import UA
-from .. import db
+from .. import db, fx, config
+
+# currencies Skinport can price in (docs.skinport.com/items)
+SUPPORTED = {"AUD", "BRL", "CAD", "CHF", "CNY", "CZK", "DKK", "EUR", "GBP", "HRK", "NOK", "PLN", "RUB", "SEK", "TRY", "USD"}
+
+
+def _cur():
+    c = config.display_currency()
+    return c if c in SUPPORTED else "EUR"
 
 BASE = "https://api.skinport.com/v1"
 HEADERS = {**UA, "Accept-Encoding": "br"}
 
 
 async def fetch_items(client):
-    r = await client.get(f"{BASE}/items", params={"app_id": 730, "currency": "EUR", "tradable": 0},
+    cur = _cur()
+    r = await client.get(f"{BASE}/items", params={"app_id": 730, "currency": cur, "tradable": 0},
                          headers=HEADERS, timeout=60)
     r.raise_for_status()
     out = []
@@ -17,7 +26,7 @@ async def fetch_items(client):
             continue
         name = it["market_hash_name"]
         out.append({
-            "source": "skinport", "item": name, "price_eur": float(price),
+            "source": "skinport", "item": name, "price_eur": fx.to_eur(float(price), cur),
             "qty": int(it.get("quantity") or 0),
             "url": it.get("item_page") or it.get("market_page"),
             "listing_key": f"skinport:{name}:{price}",
@@ -28,7 +37,9 @@ async def fetch_items(client):
 
 async def fetch_sales(client):
     """Sales history for every item -> stats table (the 'fair price')."""
-    r = await client.get(f"{BASE}/sales/history", params={"app_id": 730, "currency": "EUR"},
+    cur = _cur()
+    conv = lambda v: fx.to_eur(float(v), cur) if v is not None else None
+    r = await client.get(f"{BASE}/sales/history", params={"app_id": 730, "currency": cur},
                          headers=HEADERS, timeout=90)
     r.raise_for_status()
     rows, daily = [], []
@@ -39,10 +50,10 @@ async def fetch_sales(client):
         d30 = it.get("last_30_days") or {}
         d90 = it.get("last_90_days") or {}
         name = it["market_hash_name"]
-        rows.append((name, d1.get("median"), d7.get("median"), d30.get("median"), d90.get("median"),
-                     d30.get("avg"), d7.get("min"), d7.get("max"),
+        rows.append((name, conv(d1.get("median")), conv(d7.get("median")), conv(d30.get("median")),
+                     conv(d90.get("median")), conv(d30.get("avg")), conv(d7.get("min")), conv(d7.get("max")),
                      d1.get("volume") or 0, d7.get("volume") or 0, d30.get("volume") or 0, ts))
-        med = d1.get("median") if (d1.get("volume") or 0) >= 2 else d7.get("median")
+        med = conv(d1.get("median") if (d1.get("volume") or 0) >= 2 else d7.get("median"))
         if med:
             daily.append((day, name, med, d1.get("volume") or 0))
     db.xmany("""INSERT INTO stats(item,median_24h,median_7d,median_30d,median_90d,avg_30d,min_7d,

@@ -45,6 +45,12 @@ hub = Hub()
 
 # ---------------------------------------------------------------- collectors
 async def handle(client, source, offers):
+    # every price we show is what you pay at checkout: listed price + that market's buyer fee
+    fee = config.buyer_fee(source)
+    for o in offers:
+        o["listed_eur"] = o["price_eur"]
+        if fee and o["price_eur"]:
+            o["price_eur"] = round(o["price_eur"] * (1 + fee), 4)
     wl = analyzer.watchlist()
     await asyncio.to_thread(analyzer.store, source, offers, wl)
     new = await asyncio.to_thread(analyzer.find_deals, source, offers, wl)
@@ -73,6 +79,7 @@ async def loop(name, interval, job):
 
 def make_jobs(client):
     async def j_sales():
+        await fx.refresh(client)              # convert with the same rate the dashboard shows
         n = await skinport.fetch_sales(client)
         db.status_ok("skinport_sales", n)
 
@@ -110,6 +117,7 @@ def make_jobs(client):
         await handle(client, "bitskins", await bitskins.fetch(client, key))
 
     async def j_steam():
+        await fx.refresh(client)
         c = config.src("steam")
         await handle(client, "steam", await steam.fetch(
             client, analyzer.watchlist(), float(c.get("seconds_between_requests", 6))))
@@ -209,6 +217,7 @@ def ENABLED_MARKETS():
 def api_config():
     cur = config.cfg.get("display_currency", "SEK").upper()
     return {"currency": cur, "rate": fx.rates.get(cur, 1.0), "deals": config.deals(),
+            "buyer_fees": {m: config.buyer_fee(m) for m in MARKETS},
             "fees": config.cfg.get("fees"), "weights": config.weights(),
             "markets": [k for k in MARKETS if k in ENABLED_MARKETS()]}
 
