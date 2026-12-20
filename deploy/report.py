@@ -8,6 +8,7 @@ import re
 import subprocess
 import sys
 import time
+import urllib.error
 import urllib.request
 from pathlib import Path
 
@@ -101,4 +102,16 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except urllib.error.HTTPError as e:
+        hint = {401: "token is wrong or expired – make a new one",
+                403: "token needs Contents: Read and write on cs-market-bot",
+                404: "token has no access to the cs-market-bot repository"}.get(e.code, e.reason)
+        msg = f"health report not sent: GitHub said {e.code} ({hint})"
+        print(msg)
+        STATE.mkdir(parents=True, exist_ok=True)
+        with open(STATE / "update.log", "a") as f:
+            f.write(time.strftime("%Y-%m-%d %H:%M:%S ") + msg + "\n")
+    except Exception as e:  # noqa
+        print(f"health report not sent: {e}")
