@@ -46,6 +46,11 @@ CREATE TABLE IF NOT EXISTS candidates (       -- everything ≥ candidate_log_pc
 );
 CREATE INDEX IF NOT EXISTS idx_cand_day ON candidates(day);
 CREATE TABLE IF NOT EXISTS watchlist (item TEXT PRIMARY KEY, added INTEGER);
+CREATE TABLE IF NOT EXISTS sales_feed (       -- live "sold" events (Skinport sale feed)
+  id INTEGER PRIMARY KEY AUTOINCREMENT, source TEXT, sale_id TEXT UNIQUE, item TEXT,
+  price_eur REAL, suggested_eur REAL, wear REAL, pattern INTEGER, stickers TEXT, url TEXT, ts INTEGER);
+CREATE INDEX IF NOT EXISTS sales_feed_ts ON sales_feed(ts);
+CREATE INDEX IF NOT EXISTS sales_feed_item ON sales_feed(item);
 CREATE TABLE IF NOT EXISTS source_status (
     source TEXT PRIMARY KEY, last_ok INTEGER, last_error TEXT, last_error_ts INTEGER, items INTEGER
 );

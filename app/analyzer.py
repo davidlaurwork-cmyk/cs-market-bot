@@ -176,4 +176,5 @@ def prune():
     cutoff = db.now() - days * 86400
     db.x("DELETE FROM history WHERE ts<?", (cutoff,))
     db.x("DELETE FROM listings WHERE ts<?", (db.now() - 45 * 86400,))
+    db.x("DELETE FROM sales_feed WHERE ts<?", (db.now() - int(config.cfg.get("live_sales_days", 30)) * 86400,))
     db.x("DELETE FROM deals WHERE ts<? AND hot=0", (cutoff,))

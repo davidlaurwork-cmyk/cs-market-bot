@@ -32,7 +32,7 @@ function imgFail(el) {
 const itemLink = n => `<span class="item" data-item="${esc(n)}" tabindex="0">${esc(n)}</span>`;
 const SIGNAL = {uptrend: "Rising", downtrend: "Falling", stable: "Stable", volatile: "Volatile"};
 const NAMES = {skinport: "Skinport", skinport_sales: "Skinport sales history", csfloat: "CSFloat", dmarket: "DMarket", steam: "Steam",
-  waxpeer: "Waxpeer", marketcsgo: "Market.CSGO", whitemarket: "White.Market", csdeals: "CS.Deals", bitskins: "BitSkins", inventory: "Steam inventory", telegram: "Telegram bot", catalog: "Item catalog", images: "Item images"};
+  waxpeer: "Waxpeer", marketcsgo: "Market.CSGO", whitemarket: "White.Market", csdeals: "CS.Deals", bitskins: "BitSkins", inventory: "Steam inventory", skinport_live: "Skinport live sales", telegram: "Telegram bot", catalog: "Item catalog", images: "Item images"};
 const nm = s => NAMES[s] || s;
 const COLORS = {skinport: "#e4ae39", csfloat: "#4b69ff", dmarket: "#5bbd72", steam: "#c4cbd6", waxpeer: "#8847ff", marketcsgo: "#eb4b4b", whitemarket: "#e8eaf0", csdeals: "#2fc4b2", bitskins: "#f2894b"};
 
@@ -166,6 +166,7 @@ function connectWS() {
   ws.onmessage = ev => {
     const m = JSON.parse(ev.data);
     if (m.type === "deal") onLiveDeal(m.deal);
+    if (m.type === "sales" && window.onLiveSales) window.onLiveSales(m.sales);
     if (m.type === "status") feed(m.error ? `<b>${esc(nm(m.source))}</b> failed: ${esc(m.error.slice(0, 70))}` :
       `<b>${esc(nm(m.source))}</b> updated, ${fmtNum(m.items ?? 0, 0)} offers${m.new_deals ? `, ${m.new_deals} new deals` : ""}`);
   };

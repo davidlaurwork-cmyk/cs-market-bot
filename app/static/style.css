@@ -433,3 +433,34 @@ tr.gone,.drow.gone{animation:rowOut .35s var(--ease) forwards}
 .sheet .top .thumb .imgerr{font-size:12px}
 
 .src .warn{color:#e4ae39}
+
+/* ---------- live sales ---------- */
+.feedstate{display:flex;align-items:center;gap:8px;font:500 13px var(--ui);color:var(--mute);border:1px solid var(--line2);border-radius:16px;padding:6px 12px}
+.feedstate.on{color:var(--text)}
+.slist{display:flex;flex-direction:column;margin:0 -18px}
+.srow{display:grid;grid-template-columns:68px minmax(0,1fr) minmax(110px,auto) 84px auto;align-items:center;column-gap:14px;
+  padding:10px 18px;border-bottom:1px solid var(--line);cursor:pointer;position:relative;transition:background .15s;
+  animation:rowIn .5s var(--ease) both;animation-delay:var(--d,0ms)}
+.srow:hover{background:var(--hover)}
+.srow.new::before{content:"";position:absolute;left:0;top:10px;bottom:10px;width:3px;border-radius:0 3px 3px 0;background:var(--blue)}
+.srow .thumb{width:60px;height:60px}
+.srow .l1{display:flex;align-items:center;gap:6px;min-width:0}
+.srow .l1 b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
+.srow .l1 b span{color:var(--mute);font-weight:500}
+.srow .l2{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.srow .sp{text-align:right;font-variant-numeric:tabular-nums}
+.srow .sp b{display:block;font:500 16px var(--mono)}
+.srow .sp small{font:500 12px var(--mono)}
+.srow .st{text-align:right;white-space:nowrap}
+.srow .up{color:var(--up)}.srow .down{color:var(--down)}
+.tag.nw{background:color-mix(in srgb,var(--blue) 22%,transparent);color:#c9d0ff;border-color:transparent}
+/* a sale arriving live: drops in from above and the row glows once */
+.srow.fresh{animation:saleDrop .55s var(--spring) both,saleGlow 1.6s .1s var(--ease) both}
+@keyframes saleDrop{from{opacity:0;transform:translateY(-14px) scale(.985)}}
+@keyframes saleGlow{0%{background:color-mix(in srgb,var(--blue) 18%,transparent)}100%{background:transparent}}
+.sdiv{display:flex;align-items:center;gap:12px;padding:8px 18px;color:var(--mute);font:500 12px var(--ui)}
+.sdiv::before,.sdiv::after{content:"";flex:1;height:1px;background:var(--line2)}
+.smore{display:block;margin:14px auto 2px}
+@container (max-width:700px){.srow{grid-template-columns:52px minmax(0,1fr) auto}.srow .thumb{width:52px;height:52px}.srow .st,.srow>a{display:none}}
+@media (max-width:700px){.srow{grid-template-columns:52px minmax(0,1fr) auto}.srow .thumb{width:52px;height:52px}.srow .st,.srow>a{display:none}}
+#navSaleCount{background:var(--blue)}

@@ -10,6 +10,8 @@ sources:
   skinport:
     enabled: true
     poll_seconds: 300        # whole market, Skinport caches ~5 min
+  skinport_live:
+    enabled: true            # Skinport's live sale feed -> the "Live sales" tab (no key needed)
   skinport_sales:
     enabled: true
     poll_seconds: 3600       # sales history = the "fair price" base
@@ -125,3 +127,4 @@ notify:
     allowed_chat_ids: []     # send /start to your bot, it replies with your chat id
 
 history_days: 180
+live_sales_days: 30          # how long the Live sales tab keeps individual sales

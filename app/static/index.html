@@ -20,6 +20,7 @@
   <nav id="nav">
     <button data-tab="discover">Discover</button>
     <button data-tab="deals">Deals<em id="navDealCount"></em></button>
+    <button data-tab="sales">Live sales<em id="navSaleCount"></em></button>
     <button data-tab="heatmap">Heatmap</button>
     <button data-tab="analytics">Analytics</button>
     <button data-tab="portfolio">Portfolio</button>
@@ -100,6 +101,24 @@
     </div>
     <div class="tw"><table class="deals"><thead><tr><th>Grade</th><th>Item</th><th>Market</th><th class="n">Price</th><th class="n">Fair / sell</th><th class="n">Gap</th><th class="n">Profit</th><th class="hide-m">Why</th><th></th></tr></thead>
     <tbody id="dealRows"></tbody></table></div>
+  </div>
+</section>
+
+<!-- LIVE SALES -->
+<section id="tab-sales" class="view page hidden">
+  <header class="vh"><div><h1>Live sales</h1><p>Every skin sold on Skinport, the moment it sells, and the price it went for.</p></div>
+    <div class="feedstate" id="sFeed"><span class="dot"></span><span>Connecting</span></div></header>
+  <div class="kpis" id="sKpis"></div>
+  <div class="panel">
+    <div class="toolbar">
+      <div class="dsearch"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+        <input id="sQ" placeholder="Filter, e.g. ak redline" autocomplete="off" aria-label="Filter sales"></div>
+      <select id="sMin" aria-label="Minimum price"><option value="0">Any price</option><option value="1">Over 1 €</option><option value="10">Over 10 €</option><option value="50">Over 50 €</option><option value="200">Over 200 €</option><option value="1000">Over 1 000 €</option></select>
+      <label class="tog"><input type="checkbox" id="sNewOnly"><i></i>Only new since last check</label>
+      <button class="ghost" id="sSeen">Mark all as seen</button>
+    </div>
+    <div class="slist" id="sRows"></div>
+    <button class="ghost smore hidden" id="sMore">Show older sales</button>
   </div>
 </section>
 
@@ -216,5 +235,6 @@
 <div id="toasts" aria-live="polite"></div>
 <script src="/static/app.js"></script>
 <script src="/static/discover.js"></script>
+<script src="/static/sales.js"></script>
 </body>
 </html>

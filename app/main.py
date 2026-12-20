@@ -15,7 +15,7 @@ from pydantic import BaseModel
 
 from . import db, config, fx, analyzer, notify, forecast, portfolio, backtest
 from .sources import skinport, csfloat, dmarket, steam, waxpeer, marketcsgo, catalog, images
-from .sources import whitemarket, csdeals, bitskins
+from .sources import whitemarket, csdeals, bitskins, skinport_live
 from . import discover
 from .categories import category
 from .telegram_bot import TelegramBot
@@ -187,6 +187,10 @@ async def lifespan(app):
     _client_ref["c"] = client
     jobs, intervals = make_jobs(client)
     tasks = [asyncio.create_task(loop(n, intervals[n], j)) for n, j in jobs.items()]
+    if config.src("skinport_live").get("enabled", True):
+        async def on_sales(rows):
+            await hub.send({"type": "sales", "sales": sales_enrich(rows)})
+        tasks.append(asyncio.create_task(skinport_live.run(on_sales)))
     tg = config.notify().get("telegram") or {}
     if tg.get("enabled") and tg.get("bot_token"):
         notify.telegram = TelegramBot(client)
@@ -487,6 +491,63 @@ def api_suggest(q: str):
     sql = "SELECT item FROM stats WHERE " + " AND ".join(["item LIKE ?"] * len(terms))
     return [r["item"] for r in db.q(sql + " ORDER BY volume_30d DESC LIMIT 15",
                                     [f"%{t}%" for t in terms])]
+
+
+# ---------------------------------------------------------------- live sales
+def sales_enrich(rows):
+    """Add image, rarity colour and how the sale compares with the 7-day median sale price."""
+    if not rows:
+        return []
+    names = list({r["item"] for r in rows})
+    meta = {}
+    for i in range(0, len(names), 400):
+        chunk = names[i:i + 400]
+        for m in db.q(f"""SELECT c.item, c.image, c.local_image, c.rarity_color, c.category,
+                                 s.median_7d, s.volume_7d
+                          FROM catalog c LEFT JOIN stats s ON s.item=c.item
+                          WHERE c.item IN ({",".join("?" * len(chunk))})""", tuple(chunk)):
+            meta[m["item"]] = m
+        for m in db.q(f"SELECT item, median_7d, volume_7d FROM stats WHERE item IN ({','.join('?' * len(chunk))})", tuple(chunk)):
+            meta.setdefault(m["item"], m)
+    out = []
+    for r in rows:
+        r = dict(r)
+        m = meta.get(r["item"]) or {}
+        r["image"], r["image_fallback"] = discover._img(m, 128) if m.get("image") or m.get("local_image") else (None, None)
+        r["rarity_color"] = m.get("rarity_color")
+        med = m.get("median_7d")
+        r["median_7d"] = med
+        r["vs_median"] = round((r["price_eur"] / med - 1) * 100, 1) if med else None
+        r["stickers"] = json.loads(r["stickers"]) if isinstance(r.get("stickers"), str) else (r.get("stickers") or [])
+        out.append(r)
+    return out
+
+
+@app.get("/api/sales")
+def api_sales(after: int = 0, before: int = 0, q: str = "", min_price: float = 0, max_price: float = 0,
+              limit: int = 80):
+    """Live sales, newest first. after=<id> → only sales newer than that id (since your last check)."""
+    where, args = ["1=1"], []
+    if after:
+        where.append("id>?"); args.append(after)
+    if before:
+        where.append("id<?"); args.append(before)
+    for t in search_terms(q):
+        where.append("item LIKE ?"); args.append(f"%{t}%")
+    if min_price:
+        where.append("price_eur>=?"); args.append(min_price)
+    if max_price:
+        where.append("price_eur<=?"); args.append(max_price)
+    w = " AND ".join(where)
+    rows = db.q(f"SELECT * FROM sales_feed WHERE {w} ORDER BY id DESC LIMIT ?", (*args, min(max(limit, 1), 500)))
+    now = db.now()
+    agg = db.q1("""SELECT COUNT(*) n, COALESCE(SUM(price_eur),0) v, COALESCE(MAX(price_eur),0) top
+                   FROM sales_feed WHERE ts>?""", (now - 3600,))
+    agg24 = db.q1("SELECT COUNT(*) n, COALESCE(SUM(price_eur),0) v FROM sales_feed WHERE ts>?", (now - 86400,))
+    newest = db.q1("SELECT MAX(id) m FROM sales_feed")
+    return {"rows": sales_enrich(rows), "latest_id": newest["m"] or 0,
+            "hour": dict(agg), "day": dict(agg24), "connected": skinport_live.stats["connected"],
+            "count_after": db.q1(f"SELECT COUNT(*) n FROM sales_feed WHERE {w}", tuple(args))["n"] if after else None}
 
 
 @app.get("/api/status")
