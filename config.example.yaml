@@ -53,6 +53,7 @@ sources:
     seconds_between_requests: 12   # slows down further by itself if Steam answers 429
 
 # ---------- Items you care about (also editable on the dashboard) ----------
+# Starter list, only used the very first time the bot runs. After that, star/unstar on the dashboard.
 watchlist:
   - "AK-47 | Redline (Field-Tested)"
   - "AWP | Asiimov (Field-Tested)"

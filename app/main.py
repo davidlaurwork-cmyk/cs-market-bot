@@ -165,8 +165,13 @@ def make_jobs(client):
 
 @asynccontextmanager
 async def lifespan(app):
-    for item in config.cfg.get("watchlist") or []:
-        db.x("INSERT OR IGNORE INTO watchlist(item,added) VALUES(?,?)", (item, db.now()))
+    # The config watchlist is only a starter list for a brand-new install. After that the
+    # dashboard/Telegram watchlist is yours: nothing is ever re-added on restart or update.
+    if db.kv_get("watchlist_seeded") is None:
+        if not db.q1("SELECT 1 FROM latest LIMIT 1"):          # fresh database
+            for item in config.cfg.get("watchlist") or []:
+                db.x("INSERT OR IGNORE INTO watchlist(item,added) VALUES(?,?)", (item, db.now()))
+        db.kv_set("watchlist_seeded", "1")
     client = httpx.AsyncClient(follow_redirects=True, limits=httpx.Limits(max_connections=20))
     _client_ref["c"] = client
     jobs, intervals = make_jobs(client)
