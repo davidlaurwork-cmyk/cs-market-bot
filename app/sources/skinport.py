@@ -38,10 +38,15 @@ async def _get(client, path, params, min_gap):
     import random
     import time
     now = time.time()
-    if now < float(db.kv_get("skinport_quiet_until", 0) or 0):
-        return None
+    quiet = float(db.kv_get("skinport_quiet_until", 0) or 0)
+    if now < quiet:
+        raise RateLimited(f"Skinport rate limit – keeping the last prices, staying quiet so the block can end "
+                          f"(asking again in ~{max(1, round((quiet - now) / 60))} min)")
     key = f"skinport_last:{path}"
-    if now - float(db.kv_get(key, 0) or 0) < min_gap + random.uniform(0, 30):
+    last = float(db.kv_get(key, 0) or 0)
+    if last > now:                                   # an old penalty wait parked in the future
+        raise RateLimited(f"Skinport rate limit – keeping the last prices, asking again in ~{max(1, round((last + min_gap - now) / 60))} min")
+    if now - last < min_gap + random.uniform(0, 30):
         return None
     db.kv_set(key, str(now))
     r = await client.get(f"{BASE}{path}", params=params, headers={**HEADERS, **_auth()}, timeout=90)
