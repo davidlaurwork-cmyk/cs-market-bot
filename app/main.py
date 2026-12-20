@@ -1,4 +1,5 @@
 import asyncio
+import time
 import csv
 import io
 import json
@@ -121,8 +122,18 @@ def make_jobs(client):
     async def j_steam():
         await fx.refresh(client)
         c = config.src("steam")
-        await handle(client, "steam", await steam.fetch(
-            client, analyzer.watchlist(), float(c.get("seconds_between_requests", 12))))
+        gap = float(c.get("seconds_between_requests", 12))
+        # whole market (USD, 100 per request) first, then the watchlist in your own currency,
+        # so watched items end up with Steam's exact kronor price
+        got = {o["item"]: o for o in await steam.sweep(client, int(c.get("market_pages_per_run", 15)), gap)}
+        try:
+            got.update({o["item"]: o for o in await steam.fetch(client, analyzer.watchlist(), gap)})
+        except steam.RateLimited:
+            if not got:
+                raise
+        if not got and steam.state["cool_until"] > time.time():
+            raise steam.RateLimited("Steam asked us to slow down – paused, resumes automatically")
+        await handle(client, "steam", list(got.values()))
 
     async def j_inventory():
         n = await portfolio.refresh_inventory(client)

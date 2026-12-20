@@ -33,7 +33,7 @@ def parse_price(s):
 # Steam's priceoverview limit is per IP and undocumented (roughly 20 calls a minute, less when busy).
 # On a 429 we keep what we already got, slow down, pause and resume where we stopped next time,
 # instead of failing the whole run.
-state = {"cursor": 0, "cool_until": 0.0, "backoff": 0, "gap": 0.0}
+state = {"cursor": 0, "cool_until": 0.0, "backoff": 0, "gap": 0.0, "page": 0, "total": 0}
 
 
 class RateLimited(RuntimeError):
@@ -43,11 +43,11 @@ class RateLimited(RuntimeError):
 async def fetch(client, watchlist, gap):
     import time
     out = []
-    if not watchlist:
-        return out
     if time.time() < state["cool_until"]:
         mins = round((state["cool_until"] - time.time()) / 60)
         raise RateLimited(f"Steam asked us to slow down – paused, resumes automatically in ~{max(mins, 1)} min")
+    if not watchlist:
+        return out
     gap = max(gap, state["gap"] or 0)
     cur = config.display_currency() if config.display_currency() in STEAM_CUR else "EUR"
     n = len(watchlist)
@@ -58,9 +58,7 @@ async def fetch(client, watchlist, gap):
                              headers=UA, timeout=30)
         if r.status_code == 429:
             state["cursor"] = (start + k) % n
-            state["backoff"] = min(max(state["backoff"] * 2, 600), 3600)
-            state["cool_until"] = time.time() + state["backoff"]
-            state["gap"] = min(max(gap, 6) * 1.5, 30)
+            _hit_limit(gap)
             if out:
                 return out                       # keep what we got; the pause starts now
             raise RateLimited(f"Steam asked us to slow down – paused {state['backoff'] // 60} min, "
@@ -82,4 +80,52 @@ async def fetch(client, watchlist, gap):
                             "details": f"24h volume {vol}"})
         await asyncio.sleep(gap)
     state["cursor"], state["backoff"] = 0, 0
+    return out
+
+
+SEARCH = "https://steamcommunity.com/market/search/render/"
+
+
+def _hit_limit(gap):
+    import time
+    state["backoff"] = min(max(state["backoff"] * 2, 600), 3600)
+    state["cool_until"] = time.time() + state["backoff"]
+    state["gap"] = min(max(gap, 6) * 1.5, 30)
+
+
+async def sweep(client, pages, gap):
+    """Whole Steam market, 100 items per request (search/render, prices in USD cents).
+    A few pages per run, resuming where the last run stopped: ~25k items ≈ 250 requests,
+    so a full pass takes a few hours at a polite pace without tripping Steam's limit."""
+    import time
+    out = []
+    if pages <= 0 or time.time() < state["cool_until"]:
+        return out
+    gap = max(gap, state["gap"] or 0)
+    for _ in range(pages):
+        start = state["page"] * 100
+        r = await client.get(SEARCH, params={"appid": 730, "norender": 1, "count": 100, "start": start,
+                                             "sort_column": "name", "sort_dir": "asc", "search_descriptions": 0},
+                             headers=UA, timeout=30)
+        if r.status_code == 429:
+            _hit_limit(gap)
+            break
+        r.raise_for_status()
+        d = r.json()
+        if not d.get("success"):
+            break
+        state["total"] = int(d.get("total_count") or 0)
+        for it in d.get("results") or []:
+            name, cents = it.get("hash_name"), it.get("sell_price")
+            if not name or not cents:
+                continue
+            usd = int(cents) / 100
+            out.append({"source": "steam", "item": name, "price_eur": fx.usd_to_eur(usd),
+                        "qty": int(it.get("sell_listings") or 0), "url": steam_url(name),
+                        "listing_key": f"steam:{name}:{cents}", "details": f"{it.get('sell_listings', 0)} listed"})
+        state["page"] += 1
+        if start + 100 >= state["total"]:
+            state["page"] = 0                  # full pass done, start over
+            break
+        await asyncio.sleep(gap)
     return out
