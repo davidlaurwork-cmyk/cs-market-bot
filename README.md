@@ -7,7 +7,7 @@ A self-hosted CS2 skin market tracker and deal finder. It runs 24/7 on your mini
 | | |
 |---|---|
 | **Discover screener** | Every CS2 item (skins, knives, gloves, stickers, cases, charms, agents…) in one live table with real images and rarity colours. Shows a 30-day sparkline, cheapest price, fair value, 7-day turnover, sold count, signal badges and a Buy button that opens the cheapest listing. Tabs: Top, Trending, Deals, New lows, Watchlist. Filter by category, price range and search. Press `/` anywhere to search. |
-| **6 markets** | Skinport, Waxpeer and Market.CSGO (whole market, ~25k items each), CSFloat (fresh listings + your watchlist), DMarket and Steam (watchlist) |
+| **9 markets** | Skinport, Waxpeer, Market.CSGO, White.Market, CS.Deals and BitSkins (whole market, ~25k items each), CSFloat (fresh listings + your watchlist), DMarket and Steam (watchlist). BitSkins needs a free API key and is off until you add one. |
 | **Float, pattern and phase aware** | Each listing is valued on its own: CSFloat's Float Appraiser, a float-vs-price curve learned from real listings, Doppler/Gamma Doppler phase prices, rare pattern seeds (`patterns.yaml`) and sticker value |
 | **Deal score 0–100** | Combines discount, profit after fees, liquidity, price forecast and confidence. Hover the score to see the breakdown. |
 | **Price prediction** | Trend, volatility, liquidity, and a 7-day forecast with a range for every item |

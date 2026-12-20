@@ -4,7 +4,7 @@ import json
 from . import db, config, pricing, forecast, scoring
 
 db.x("CREATE INDEX IF NOT EXISTS idx_latest_item ON latest(item)")
-BULK = {"skinport", "waxpeer", "marketcsgo"}       # whole-market price lists
+BULK = {"skinport", "waxpeer", "marketcsgo", "whitemarket", "csdeals", "bitskins"}       # whole-market price lists
 
 
 def watchlist():

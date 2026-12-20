@@ -27,9 +27,9 @@ function imgFail(el) {
 const itemLink = n => `<span class="item" data-item="${esc(n)}" tabindex="0">${esc(n)}</span>`;
 const SIGNAL = {uptrend: "Rising", downtrend: "Falling", stable: "Stable", volatile: "Volatile"};
 const NAMES = {skinport: "Skinport", skinport_sales: "Skinport sales history", csfloat: "CSFloat", dmarket: "DMarket", steam: "Steam",
-  waxpeer: "Waxpeer", marketcsgo: "Market.CSGO", inventory: "Steam inventory", telegram: "Telegram bot", catalog: "Item catalog", images: "Item images"};
+  waxpeer: "Waxpeer", marketcsgo: "Market.CSGO", whitemarket: "White.Market", csdeals: "CS.Deals", bitskins: "BitSkins", inventory: "Steam inventory", telegram: "Telegram bot", catalog: "Item catalog", images: "Item images"};
 const nm = s => NAMES[s] || s;
-const COLORS = {skinport: "#e4ae39", csfloat: "#4b69ff", dmarket: "#5bbd72", steam: "#c4cbd6", waxpeer: "#8847ff", marketcsgo: "#eb4b4b"};
+const COLORS = {skinport: "#e4ae39", csfloat: "#4b69ff", dmarket: "#5bbd72", steam: "#c4cbd6", waxpeer: "#8847ff", marketcsgo: "#eb4b4b", whitemarket: "#e8eaf0", csdeals: "#2fc4b2", bitskins: "#f2894b"};
 
 // ---------------------------------------------------------------- CS2 rarity grades
 const GRADES = [
@@ -413,11 +413,11 @@ async function openItem(name) {
     {label: "Range lo", data: fc.lo.map(([x, y]) => ({x, y: y * RATE})), borderColor: "transparent", pointRadius: 0});
   const b1 = chartBase(); b1.plugins.legend.labels.filter = i => !i.text.startsWith("Range");
   mkChart("mDaily", {type: "line", data: {datasets: dsD}, options: b1});
-  mkChart("mIntra", {type: "line", data: {datasets: Object.entries(d.series).map(([s, pts]) => ({label: s, data: pts.map(([x, y]) => ({x, y: y * RATE})), borderColor: COLORS[s] || "#888", backgroundColor: COLORS[s] || "#888", pointRadius: 0, borderWidth: 2, stepped: true}))}, options: chartBase()});
+  mkChart("mIntra", {type: "line", data: {datasets: Object.entries(d.series).map(([s, pts]) => ({label: nm(s), data: pts.map(([x, y]) => ({x, y: y * RATE})), borderColor: COLORS[s] || "#888", backgroundColor: COLORS[s] || "#888", pointRadius: 0, borderWidth: 2, stepped: true}))}, options: chartBase()});
   const bySrc = {}; d.scatter.forEach(l => (bySrc[l.source] = bySrc[l.source] || []).push({x: l.float, y: l.price_eur * RATE, phase: l.phase, seed: l.seed}));
   const b3 = chartBase(); b3.scales.x = {type: "linear", title: {display: true, text: "Float", color: "#8b94a5"}, ticks: b3.scales.x.ticks, grid: b3.scales.x.grid};
   b3.plugins.tooltip.callbacks = {label: c => `Float ${c.raw.x.toFixed(5)}, ${money(c.raw.y / RATE)}${c.raw.seed != null ? ", pattern " + c.raw.seed : ""}${c.raw.phase ? ", " + c.raw.phase : ""}`};
-  mkChart("mScatter", {type: "scatter", data: {datasets: Object.entries(bySrc).map(([s, pts]) => ({label: s, data: pts, backgroundColor: (COLORS[s] || "#888") + "cc", pointRadius: 3.5, pointHoverRadius: 6}))}, options: b3});
+  mkChart("mScatter", {type: "scatter", data: {datasets: Object.entries(bySrc).map(([s, pts]) => ({label: nm(s), data: pts, backgroundColor: (COLORS[s] || "#888") + "cc", pointRadius: 3.5, pointHoverRadius: 6}))}, options: b3});
   if (!d.scatter.length) $("#mScatter").parentElement.innerHTML = `<div class="empty"><b>No float data yet</b>Add this item to your watchlist. CSFloat and DMarket listings include floats.</div>`;
 }
 

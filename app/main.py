@@ -14,6 +14,7 @@ from pydantic import BaseModel
 
 from . import db, config, fx, analyzer, notify, forecast, portfolio, backtest
 from .sources import skinport, csfloat, dmarket, steam, waxpeer, marketcsgo, catalog, images
+from .sources import whitemarket, csdeals, bitskins
 from . import discover
 from .categories import category
 from .telegram_bot import TelegramBot
@@ -96,6 +97,18 @@ def make_jobs(client):
     async def j_marketcsgo():
         await handle(client, "marketcsgo", await marketcsgo.fetch(client))
 
+    async def j_whitemarket():
+        await handle(client, "whitemarket", await whitemarket.fetch(client))
+
+    async def j_csdeals():
+        await handle(client, "csdeals", await csdeals.fetch(client))
+
+    async def j_bitskins():
+        key = config.src("bitskins").get("api_key")
+        if not key:
+            raise RuntimeError("No BitSkins API key in config.yaml (free in your BitSkins account settings)")
+        await handle(client, "bitskins", await bitskins.fetch(client, key))
+
     async def j_steam():
         c = config.src("steam")
         await handle(client, "steam", await steam.fetch(
@@ -117,9 +130,11 @@ def make_jobs(client):
         portfolio.snapshot()
 
     jobs = {"skinport_sales": j_sales, "skinport": j_skinport, "csfloat": j_csfloat,
-            "dmarket": j_dmarket, "waxpeer": j_waxpeer, "marketcsgo": j_marketcsgo, "steam": j_steam}
-    intervals = {k: int(config.src(k).get("poll_seconds", 300)) for k in jobs
-                 if config.src(k).get("enabled", True)}
+            "dmarket": j_dmarket, "waxpeer": j_waxpeer, "marketcsgo": j_marketcsgo, "steam": j_steam,
+            "whitemarket": j_whitemarket, "csdeals": j_csdeals, "bitskins": j_bitskins}
+    defaults_off = {"bitskins"}             # needs a key, so only runs when switched on
+    intervals = {k: int(config.src(k).get("poll_seconds", 600 if k in ("whitemarket", "csdeals", "bitskins") else 300))
+                 for k in jobs if config.src(k).get("enabled", k not in defaults_off)}
     jobs = {k: v for k, v in jobs.items() if k in intervals}
     if config.portfolio().get("steam_id64"):
         jobs["inventory"] = j_inventory
@@ -183,12 +198,19 @@ async def ws(websocket: WebSocket):
 
 
 # ---------------------------------------------------------------- deals
+MARKETS = ["skinport", "csfloat", "dmarket", "waxpeer", "marketcsgo", "whitemarket", "csdeals", "bitskins", "steam"]
+
+
+def ENABLED_MARKETS():
+    return {m for m in MARKETS if config.src(m).get("enabled", m != "bitskins")}
+
+
 @app.get("/api/config")
 def api_config():
     cur = config.cfg.get("display_currency", "SEK").upper()
     return {"currency": cur, "rate": fx.rates.get(cur, 1.0), "deals": config.deals(),
             "fees": config.cfg.get("fees"), "weights": config.weights(),
-            "markets": [k for k in config.cfg.get("sources", {}) if k != "skinport_sales"]}
+            "markets": [k for k in MARKETS if k in ENABLED_MARKETS()]}
 
 
 def _deal_out(d):

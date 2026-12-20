@@ -28,6 +28,16 @@ sources:
   marketcsgo:
     enabled: true
     poll_seconds: 600        # market.csgo.com whole price list
+  whitemarket:
+    enabled: true
+    poll_seconds: 600        # white.market official price export, whole market
+  csdeals:
+    enabled: true
+    poll_seconds: 600        # CS.Deals public price list, whole market
+  bitskins:
+    enabled: false           # needs a free API key: bitskins.com -> account settings -> API
+    api_key: ""
+    poll_seconds: 600
   images:
     enabled: true            # download item images to data/images (served by the bot)
     categories: [Knives, Gloves, Rifles, Snipers, Pistols, SMGs, Heavy]   # or: all
@@ -75,6 +85,9 @@ fees:
   dmarket: 0.05
   waxpeer: 0.06
   marketcsgo: 0.05
+  whitemarket: 0.05
+  csdeals: 0.05
+  bitskins: 0.05
 
 # ---------- Portfolio ----------
 portfolio:
