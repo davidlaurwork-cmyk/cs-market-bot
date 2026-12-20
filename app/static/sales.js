@@ -33,9 +33,9 @@ function salesKpis(res) {
   kpis($("#sKpis"), [
     TV ? ["Sold in the last 24 h", res.day.n] : ["Sold since your last check", S.seen ? since : null, x => fmtNum(Math.round(x), 0)],
     ["Sold in the last hour", res.hour.n],
-    ["Value sold, last hour", res.hour.v, moneyC],
+    ["Value sold, last hour", res.hour.v, money],
     ["Most expensive, last hour", res.hour.top || null, money],
-    ["Value sold, last 24 h", res.day.v, moneyC]]);
+    ["Value sold, last 24 h", res.day.v, money]]);
   if (!S.seen && !TV) $("#sKpis .kpi b").innerHTML = `<small class="mute">First visit</small>`;
   const f = $("#sFeed");
   f.classList.toggle("on", !!res.connected);
