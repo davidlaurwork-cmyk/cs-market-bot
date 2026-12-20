@@ -15,7 +15,7 @@ sources:
     poll_seconds: 3600       # sales history = the "fair price" base
   csfloat:
     enabled: true
-    api_key: ""              # FREE: csfloat.com -> Profile -> Developers -> New key
+    api_key: ""              # optional. csfloat.com -> Profile -> Developers (CSFloat may require a first purchase). Empty = CSFloat off
     poll_seconds: 120
     scan_new_listings: true      # snipe fresh listings market-wide (sorted most recent)
     scan_global_deals: true      # CSFloat's own "highest discount" feed

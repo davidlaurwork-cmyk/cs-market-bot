@@ -145,7 +145,13 @@ def make_jobs(client):
     defaults_off = {"bitskins"}             # needs a key, so only runs when switched on
     intervals = {k: int(config.src(k).get("poll_seconds", 600 if k in ("whitemarket", "csdeals", "bitskins") else 300))
                  for k in jobs if config.src(k).get("enabled", k not in defaults_off)}
+    for k, keys in KEYED.items():          # optional markets without a key are simply off, not "failing"
+        if k in intervals and not all(config.src(k).get(x) for x in keys):
+            intervals.pop(k)
     jobs = {k: v for k, v in jobs.items() if k in intervals}
+    for k in KEYED:
+        if k not in jobs:
+            db.x("DELETE FROM source_status WHERE source=?", (k,))
     if config.portfolio().get("steam_id64"):
         jobs["inventory"] = j_inventory
         intervals["inventory"] = int(float(config.portfolio().get("inventory_poll_hours", 6)) * 3600)
@@ -211,8 +217,13 @@ async def ws(websocket: WebSocket):
 MARKETS = ["skinport", "csfloat", "dmarket", "waxpeer", "marketcsgo", "whitemarket", "csdeals", "bitskins", "steam"]
 
 
+# markets that only run once their (optional) key is in config.yaml
+KEYED = {"csfloat": ("api_key",), "bitskins": ("api_key",)}
+
+
 def ENABLED_MARKETS():
-    return {m for m in MARKETS if config.src(m).get("enabled", m != "bitskins")}
+    on = {m for m in MARKETS if config.src(m).get("enabled", m != "bitskins")}
+    return {m for m in on if all(config.src(m).get(k) for k in KEYED.get(m, ()))}
 
 
 @app.get("/api/config")
