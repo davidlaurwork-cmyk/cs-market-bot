@@ -96,7 +96,9 @@ def make_jobs(client):
             c.get("scan_new_listings", True), float(config.deals().get("min_price_eur", 2))))
 
     async def j_dmarket():
-        await handle(client, "dmarket", await dmarket.fetch(client, analyzer.watchlist()))
+        c = config.src("dmarket")
+        await handle(client, "dmarket", await dmarket.fetch(
+            client, analyzer.watchlist(), c.get("public_key", ""), c.get("secret_key", "")))
 
     async def j_waxpeer():
         await handle(client, "waxpeer", await waxpeer.fetch(client))
@@ -108,7 +110,7 @@ def make_jobs(client):
         await handle(client, "whitemarket", await whitemarket.fetch(client))
 
     async def j_csdeals():
-        await handle(client, "csdeals", await csdeals.fetch(client))
+        await handle(client, "csdeals", await csdeals.fetch(client, config.src("csdeals").get("api_key", "")))
 
     async def j_bitskins():
         key = config.src("bitskins").get("api_key")
@@ -120,7 +122,7 @@ def make_jobs(client):
         await fx.refresh(client)
         c = config.src("steam")
         await handle(client, "steam", await steam.fetch(
-            client, analyzer.watchlist(), float(c.get("seconds_between_requests", 6))))
+            client, analyzer.watchlist(), float(c.get("seconds_between_requests", 12))))
 
     async def j_inventory():
         n = await portfolio.refresh_inventory(client)

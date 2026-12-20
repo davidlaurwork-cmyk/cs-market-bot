@@ -22,6 +22,9 @@ sources:
   dmarket:
     enabled: true
     poll_seconds: 300
+    # Free key pair: dmarket.com -> Settings -> Trading API -> Generate. Read-only use here.
+    public_key: ""
+    secret_key: ""
   waxpeer:
     enabled: true
     poll_seconds: 600        # whole market price list
@@ -33,7 +36,8 @@ sources:
     poll_seconds: 600        # white.market official price export, whole market
   csdeals:
     enabled: true
-    poll_seconds: 600        # CS.Deals public price list, whole market
+    poll_seconds: 600        # CS.Deals price list, whole market in one call
+    api_key: ""              # free: cs.deals -> Settings -> API (starts with csd_)
   bitskins:
     enabled: false           # needs a free API key: bitskins.com -> account settings -> API
     api_key: ""
@@ -46,7 +50,7 @@ sources:
   steam:
     enabled: true
     poll_seconds: 900        # Steam bans IPs that poll too often – keep it slow
-    seconds_between_requests: 6
+    seconds_between_requests: 12   # slows down further by itself if Steam answers 429
 
 # ---------- Items you care about (also editable on the dashboard) ----------
 watchlist:

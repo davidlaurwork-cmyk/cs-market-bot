@@ -30,14 +30,41 @@ def parse_price(s):
         return None
 
 
+# Steam's priceoverview limit is per IP and undocumented (roughly 20 calls a minute, less when busy).
+# On a 429 we keep what we already got, slow down, pause and resume where we stopped next time,
+# instead of failing the whole run.
+state = {"cursor": 0, "cool_until": 0.0, "backoff": 0, "gap": 0.0}
+
+
+class RateLimited(RuntimeError):
+    pass
+
+
 async def fetch(client, watchlist, gap):
+    import time
     out = []
+    if not watchlist:
+        return out
+    if time.time() < state["cool_until"]:
+        mins = round((state["cool_until"] - time.time()) / 60)
+        raise RateLimited(f"Steam asked us to slow down – paused, resumes automatically in ~{max(mins, 1)} min")
+    gap = max(gap, state["gap"] or 0)
     cur = config.display_currency() if config.display_currency() in STEAM_CUR else "EUR"
-    for name in watchlist:
+    n = len(watchlist)
+    start = state["cursor"] % n
+    for k in range(n):
+        name = watchlist[(start + k) % n]
         r = await client.get(URL, params={"appid": 730, "currency": STEAM_CUR[cur], "market_hash_name": name},
                              headers=UA, timeout=30)
         if r.status_code == 429:
-            raise RuntimeError("Steam rate limit hit (429) – increase poll_seconds")
+            state["cursor"] = (start + k) % n
+            state["backoff"] = min(max(state["backoff"] * 2, 600), 3600)
+            state["cool_until"] = time.time() + state["backoff"]
+            state["gap"] = min(max(gap, 6) * 1.5, 30)
+            if out:
+                return out                       # keep what we got; the pause starts now
+            raise RateLimited(f"Steam asked us to slow down – paused {state['backoff'] // 60} min, "
+                              f"then continues at {state['gap']:.0f}s between requests")
         r.raise_for_status()
         d = r.json()
         if d.get("success"):
@@ -54,4 +81,5 @@ async def fetch(client, watchlist, gap):
                             "url": steam_url(name), "listing_key": f"steam:{name}:{low}",
                             "details": f"24h volume {vol}"})
         await asyncio.sleep(gap)
+    state["cursor"], state["backoff"] = 0, 0
     return out

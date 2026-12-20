@@ -46,7 +46,7 @@ function drow(r, i) {
   sig.push(r.steam_premium != null ? sg("b", "steam", sgn(r.steam_premium) + "%", "Steam price compared to the cheapest listing") : sg("", "steam", "–", "No Steam price (only checked for watchlist items)"));
   sig.push(sg(r.liquidity >= 60 ? "g" : r.liquidity < 25 ? "r" : "", "drop", Math.round(r.liquidity || 0), "Liquidity score out of 100: how fast it sells"));
   sig.push(r.vol_pct != null ? sg(r.vol_pct > 15 ? "a" : "", "wave", "±" + r.vol_pct + "%", "Typical weekly price swing") : sg("", "wave", "–", "Volatility"));
-  return `<div class="drow" data-item="${esc(r.item)}" style="--d:${Math.min(i, 14) * 25}ms">
+  return `<div class="drow" data-item="${esc(r.item)}" style="--d:${Math.min(i, 16) * 40}ms">
     <div class="ic">
       <div class="thumb" style="--rc:${rc}"><span class="rk">${D.offsetBase + i + 1}</span>
         ${imgTag(r.image, r.image_fallback)}
