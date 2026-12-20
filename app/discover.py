@@ -18,6 +18,9 @@ def _build():
                     FROM stats s LEFT JOIN catalog c ON c.item = s.item
                     WHERE s.median_7d IS NOT NULL OR s.median_30d IS NOT NULL""")
     lows, steam = {}, {}
+    # Steam prices: Steam's own (watchlist, exact) win; otherwise CS.Deals' Steam price for every item
+    for r in db.q("SELECT item, price_eur FROM steam_ref WHERE ts > ?", (db.now() - 3 * 86400,)):
+        steam[r["item"]] = r["price_eur"]
     for l in db.q("SELECT item, source, price_eur, qty, url FROM latest"):
         if l["source"] == "steam":
             steam[l["item"]] = l["price_eur"]

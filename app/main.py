@@ -131,8 +131,13 @@ def make_jobs(client):
         got = {o["item"]: o for o in await steam.sweep(client, int(c.get("market_pages_per_run", 0)), gap)}
         try:
             got.update({o["item"]: o for o in await steam.fetch(client, analyzer.watchlist(), gap)})
-        except steam.RateLimited:
+        except steam.RateLimited as e:
             if not got:
+                ref = db.q1("SELECT COUNT(*) n FROM steam_ref WHERE ts > ?", (db.now() - 7200,))["n"]
+                if ref:
+                    n = f"{ref:,}".replace(",", " ")
+                    raise steam.RateLimited(f"Steam is limiting this connection right now – Steam prices for "
+                                            f"{n} items still come in via CS.Deals. {e}")
                 raise
         if not got and steam.state["cool_until"] > time.time():
             raise steam.RateLimited("Steam asked us to slow down – paused, resumes automatically")

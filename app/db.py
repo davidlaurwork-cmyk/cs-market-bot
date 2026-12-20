@@ -51,6 +51,8 @@ CREATE TABLE IF NOT EXISTS sales_feed (       -- live "sold" events (Skinport sa
   price_eur REAL, suggested_eur REAL, wear REAL, pattern INTEGER, stickers TEXT, url TEXT, ts INTEGER);
 CREATE INDEX IF NOT EXISTS sales_feed_ts ON sales_feed(ts);
 CREATE INDEX IF NOT EXISTS sales_feed_item ON sales_feed(item);
+CREATE TABLE IF NOT EXISTS steam_ref (        -- Steam Market price for every item, via CS.Deals (reference only)
+  item TEXT PRIMARY KEY, price_eur REAL, ts INTEGER);
 CREATE TABLE IF NOT EXISTS source_status (
     source TEXT PRIMARY KEY, last_ok INTEGER, last_error TEXT, last_error_ts INTEGER, items INTEGER
 );

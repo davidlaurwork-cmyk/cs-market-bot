@@ -43,7 +43,7 @@ function drow(r, i) {
   sig.push(r.forecast_pct != null ? sg(r.forecast_pct >= 0 ? "g" : "r", "trend", sgn(r.forecast_pct) + "%", "7-day price forecast") : sg("", "trend", "–", "No forecast yet"));
   sig.push(g ? `<span class="sg" style="color:${g.c};border-color:${g.c}55" title="Best deal in the last 24 h, ${g.name} grade">${ic("fire")}${Math.round(r.deal_score)}</span>`
     : r.below_low ? sg("a", "low", "Low", `Cheapest is ${r.below_low}% under the lowest sale of the last 7 days`) : sg("", "fire", "–", "No deal in the last 24 h"));
-  sig.push(r.steam_premium != null ? sg("b", "steam", sgn(r.steam_premium) + "%", "Steam price compared to the cheapest listing") : sg("", "steam", "–", "No Steam price (only checked for watchlist items)"));
+  sig.push(r.steam_premium != null ? sg("b", "steam", sgn(r.steam_premium) + "%", "Steam Market price compared to the cheapest listing (how much cheaper it is off Steam)") : sg("", "steam", "–", "No Steam price yet"));
   sig.push(sg(r.liquidity >= 60 ? "g" : r.liquidity < 25 ? "r" : "", "drop", Math.round(r.liquidity || 0), "Liquidity score out of 100: how fast it sells"));
   sig.push(r.vol_pct != null ? sg(r.vol_pct > 15 ? "a" : "", "wave", "±" + r.vol_pct + "%", "Typical weekly price swing") : sg("", "wave", "–", "Volatility"));
   return `<div class="drow" data-item="${esc(r.item)}" style="--d:${Math.min(i, 16) * 40}ms">

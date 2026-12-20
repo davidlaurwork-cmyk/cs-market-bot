@@ -3,7 +3,7 @@ Docs: https://cs.deals/docs/reference/market-data/prices-all
 Needs a free personal key: cs.deals -> Settings -> API (sent as 'Authorization: Bearer csd_...')."""
 from urllib.parse import quote
 from . import UA
-from .. import fx
+from .. import fx, db
 
 HOSTS = ["https://api.cs.deals", "https://cs.deals/api", "https://cs.deals"]
 PATH = "/public/v1/prices/all"
@@ -38,11 +38,14 @@ async def fetch(client, key):
 
 def parse(data):
     rows = data.get("prices", []) if isinstance(data, dict) else data
-    out = []
+    out, steam = [], []
     for it in rows or []:
         if it.get("app_id") not in (None, 730):
             continue
         name, cents = it.get("market_hash_name"), it.get("lowest_listing_price")
+        mp = it.get("market_price")                       # CS.Deals' Steam Market price, cents USD
+        if name and mp:
+            steam.append((name, fx.usd_to_eur(int(mp) / 100)))
         if not name or not cents:
             continue
         usd = int(cents) / 100
@@ -50,6 +53,12 @@ def parse(data):
                     "qty": int(it.get("stock") or it.get("listing_count") or 0),
                     "url": f"https://cs.deals/market/csgo/?name={quote(name)}",
                     "listing_key": f"csdeals:{name}:{cents}", "details": ""})
+    if steam:      # Steam prices for every item in one go – Steam itself only allows one item per request
+        ts = db.now()
+        db.xmany("""INSERT INTO steam_ref(item, price_eur, ts) VALUES(?,?,?)
+                    ON CONFLICT(item) DO UPDATE SET price_eur=excluded.price_eur, ts=excluded.ts""",
+                 [(n, p, ts) for n, p in steam])
+        db.status_ok("steam_ref", len(steam))
     if not out:
         raise RuntimeError("CS.Deals returned no prices")
     return out
