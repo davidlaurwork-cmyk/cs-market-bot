@@ -42,6 +42,7 @@ class RateLimited(RuntimeError):
 
 async def fetch(client, watchlist, gap):
     import time
+    _restore()
     out = []
     if time.time() < state["cool_until"]:
         mins = round((state["cool_until"] - time.time()) / 60)
@@ -80,6 +81,7 @@ async def fetch(client, watchlist, gap):
                             "details": f"24h volume {vol}"})
         await asyncio.sleep(gap)
     state["cursor"], state["backoff"] = 0, 0
+    db.kv_set("steam_backoff", "0")
     return out
 
 
@@ -88,9 +90,21 @@ SEARCH = "https://steamcommunity.com/market/search/render/"
 
 def _hit_limit(gap):
     import time
-    state["backoff"] = min(max(state["backoff"] * 2, 600), 3600)
+    prev = int(db.kv_get("steam_backoff", 0) or 0)
+    state["backoff"] = min(max(max(state["backoff"], prev) * 2, 600), 3600)
     state["cool_until"] = time.time() + state["backoff"]
     state["gap"] = min(max(gap, 6) * 1.5, 30)
+    db.kv_set("steam_backoff", str(state["backoff"]))
+    db.kv_set("steam_cool_until", str(state["cool_until"]))
+    db.kv_set("steam_gap", str(state["gap"]))
+
+
+def _restore():
+    if not state.get("restored"):
+        state["restored"] = True
+        state["cool_until"] = float(db.kv_get("steam_cool_until", 0) or 0)
+        state["gap"] = float(db.kv_get("steam_gap", 0) or 0)
+        state["backoff"] = int(db.kv_get("steam_backoff", 0) or 0)
 
 
 async def sweep(client, pages, gap):

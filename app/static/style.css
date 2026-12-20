@@ -496,3 +496,4 @@ body.tv .srow .st{font-size:14.5px}
 body.tv .srow.big{background:linear-gradient(90deg,rgba(228,174,57,.10),transparent 60%)}
 body.tv .srow.big.fresh{animation:saleDrop .55s var(--spring) both,goldIn 2.4s .1s var(--ease) both}
 @keyframes goldIn{0%{background-color:rgba(228,174,57,.35)}100%{background-color:transparent}}
+.dot.wait{background:#e4ae39}

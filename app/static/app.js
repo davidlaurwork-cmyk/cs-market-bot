@@ -387,7 +387,8 @@ LOADERS.status = async function () {
   loadImages();
   const s = await api("/api/status");
   $("#stRows").innerHTML = s.map((r, i) => { const ok = r.last_ok && Date.now() / 1000 - r.last_ok < 7200, failing = r.last_error_ts > (r.last_ok || 0);
-    return `<div class="src" style="--d:${i * 40}ms"><header>${esc(nm(r.source))}<span class="dot ${ok && !failing ? "on" : ""}"></span></header>
+    const waiting = failing && /API key|key pair|slow down|rate limit|reconnecting|Connecting|trying again/i.test(r.last_error || "");
+    return `<div class="src" style="--d:${i * 40}ms"><header>${esc(nm(r.source))}<span class="dot ${ok && !failing ? "on" : waiting ? "wait" : ""}" title="${waiting ? "Waiting – fixes itself" : ""}"></span></header>
       <p>${r.last_ok ? "Last update " + ago(r.last_ok) : "No successful update yet"}${r.items != null ? `, ${fmtNum(r.items, 0)} items` : ""}</p>
       ${r.last_error ? (() => { const setup = failing && /API key|key pair|slow down|rate limit|reconnecting/i.test(r.last_error);
         return `<p class="${failing ? (setup ? "warn" : "err") : ""}">${failing ? "" : "Earlier: "}${esc(r.last_error)}</p>`; })() : ""}</div>`; }).join("")
