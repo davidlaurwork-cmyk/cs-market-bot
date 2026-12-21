@@ -22,8 +22,12 @@ function saleRow(r, fresh) {
   </div>`;
 }
 
+// local midnight on this screen's clock, so "today" means your day, not the server's
+const dayStart = () => { const d = new Date(); d.setHours(0, 0, 0, 0); return Math.floor(d / 1000); };
+const salesStats = () => api("/api/sales?" + new URLSearchParams({limit: 1, day_start: dayStart()}));
+
 function salesQuery(extra = {}) {
-  const p = new URLSearchParams({q: $("#sQ").value.trim(), min_price: $("#sMin").value, limit: 80, ...extra});
+  const p = new URLSearchParams({q: $("#sQ").value.trim(), min_price: $("#sMin").value, limit: 80, day_start: dayStart(), ...extra});
   if ($("#sNewOnly").checked) p.set("after", S.seen);
   return "/api/sales?" + p;
 }
@@ -31,16 +35,37 @@ function salesQuery(extra = {}) {
 function salesKpis(res) {
   const since = Math.max(0, (res.latest_id || 0) - S.seen);
   kpis($("#sKpis"), [
-    TV ? ["Sold in the last 24 h", res.day.n] : ["Sold since your last check", S.seen ? since : null, x => fmtNum(Math.round(x), 0)],
+    TV ? ["Sold today", res.today.n] : ["Sold since your last check", S.seen ? since : null, x => fmtNum(Math.round(x), 0)],
     ["Sold in the last hour", res.hour.n],
     ["Value sold, last hour", res.hour.v, money],
     ["Most expensive, last hour", res.hour.top || null, money],
-    ["Value sold, last 24 h", res.day.v, money]]);
+    ["Value sold today", res.today.v, money]]);
+  topToday(res.top_today || []);
   if (!S.seen && !TV) $("#sKpis .kpi b").innerHTML = `<small class="mute">First visit</small>`;
   const f = $("#sFeed");
   f.classList.toggle("on", !!res.connected);
   f.querySelector("span:last-child").textContent = res.connected ? "Live" : "Connecting to Skinport";
   f.querySelector(".dot").classList.toggle("on", !!res.connected);
+}
+
+// the 3 skins sold most often today (since midnight), ties broken by money traded
+function topToday(top) {
+  const box = $("#sTop");
+  const key = top.map(t => t.item + t.n).join("|");
+  if (box.dataset.key === key) return;                        // unchanged: no re-animation
+  const prev = box.dataset.key ? Object.fromEntries([...box.querySelectorAll(".tt")].map(e => [e.dataset.item, +e.dataset.n])) : {};
+  box.dataset.key = key;
+  if (!top.length) { box.innerHTML = `<div class="tthead">Most sold today</div><div class="tt empty-tt mute">No sales yet today</div>`; return; }
+  box.innerHTML = `<div class="tthead">Most sold today</div>` + top.map((t, i) => {
+    const n = splitName(t.item), bumped = prev[t.item] != null && prev[t.item] !== t.n;
+    return `<div class="tt${bumped ? " bump" : ""}" data-item="${esc(t.item)}" data-n="${t.n}" style="--d:${i * 70}ms">
+      <span class="rank">${i + 1}</span>
+      <div class="thumb" style="--rc:${t.rarity_color || "#3a3f4b"}">${imgTag(t.image, t.image_fallback)}</div>
+      <div class="ttx"><b title="${esc(t.item)}">${esc(n.main)}${n.sub ? `<span> ${esc(n.sub)}</span>` : ""}</b>
+        <small class="mute">${t.lo === t.hi ? money(t.lo) : `${money(t.lo)} – ${money(t.hi)}`}</small></div>
+      <div class="ttn"><b>${fmtNum(t.n, 0)}</b><small class="mute">sold</small></div></div>`;
+  }).join("");
+  if (!TV) box.onclick = e => { const r = e.target.closest(".tt[data-item]"); if (r) openItem(r.dataset.item); };
 }
 
 function divider() {
@@ -91,7 +116,7 @@ window.onLiveSales = sales => {
   box.insertAdjacentHTML("afterbegin", fresh.map(r => saleRow(r, true)).join(""));
   fresh.forEach(r => S.rows.set(r.id, r));
   [...box.querySelectorAll(".srow")].slice(TV ? 60 : 400).forEach(e => e.remove());   // keep the page light
-  clearTimeout(S.timer); S.timer = setTimeout(async () => salesKpis(await api("/api/sales?limit=1")), 1500);
+  clearTimeout(S.timer); S.timer = setTimeout(async () => salesKpis(await salesStats()), 1500);
 };
 
 function salesBadge() {
@@ -128,7 +153,11 @@ function startTV() {
   showTab("sales");
   const clock = () => $("#tvClock").textContent = new Date().toLocaleTimeString("sv-SE", {hour: "2-digit", minute: "2-digit"});
   clock(); setInterval(clock, 10000);
-  setInterval(async () => salesKpis(await api("/api/sales?limit=1")), 60000);
+  setInterval(async () => salesKpis(await salesStats()), 60000);
+  // new version pushed? reload within ~2 minutes of it going live, no keyboard needed
+  let build = null;
+  setInterval(async () => { try { const v = (await api("/api/version")).build; if (build && v !== build) location.reload(); build = v; } catch (e) {} }, 60000);
+  api("/api/version").then(v => build = v.build).catch(() => {});
   // a screen that runs for weeks: reload every 6 h, and if the live connection stays down 2 min
   setTimeout(() => location.reload(), 6 * 3600 * 1000);
   let down = 0;

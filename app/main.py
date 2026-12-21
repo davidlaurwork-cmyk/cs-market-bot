@@ -235,6 +235,24 @@ def index():
     return FileResponse(STATIC / "index.html")
 
 
+def _build_id():
+    import hashlib
+    h = hashlib.sha1()
+    for f in sorted(STATIC.rglob("*")):
+        if f.is_file() and f.suffix in (".js", ".css", ".html"):
+            h.update(f.read_bytes())
+    return h.hexdigest()[:12]
+
+
+BUILD_ID = _build_id()
+
+
+@app.get("/api/version")
+def api_version():
+    """Changes whenever the dashboard's code changes – open screens reload themselves when it does."""
+    return {"build": BUILD_ID}
+
+
 @app.get("/tv")
 def tv():
     """Full-screen Live sales only – what the mini PC's own monitor shows."""
@@ -558,7 +576,7 @@ def sales_enrich(rows):
 
 @app.get("/api/sales")
 def api_sales(after: int = 0, before: int = 0, q: str = "", min_price: float = 0, max_price: float = 0,
-              limit: int = 80):
+              limit: int = 80, day_start: int = 0):
     """Live sales, newest first. after=<id> → only sales newer than that id (since your last check)."""
     where, args = ["1=1"], []
     if after:
@@ -577,9 +595,18 @@ def api_sales(after: int = 0, before: int = 0, q: str = "", min_price: float = 0
     agg = db.q1("""SELECT COUNT(*) n, COALESCE(SUM(price_eur),0) v, COALESCE(MAX(price_eur),0) top
                    FROM sales_feed WHERE ts>?""", (now - 3600,))
     agg24 = db.q1("SELECT COUNT(*) n, COALESCE(SUM(price_eur),0) v FROM sales_feed WHERE ts>?", (now - 86400,))
+    # "today" = since midnight on the viewer's own clock (the browser sends its local midnight)
+    day_start = day_start if now - 86400 <= day_start <= now else now - (now % 86400)
+    today = db.q1("SELECT COUNT(*) n, COALESCE(SUM(price_eur),0) v FROM sales_feed WHERE ts>=?", (day_start,))
+    top = db.q("""SELECT item, COUNT(*) n, SUM(price_eur) v, MIN(price_eur) lo, MAX(price_eur) hi,
+                         MAX(ts) last FROM sales_feed WHERE ts>=?
+                  GROUP BY item ORDER BY n DESC, v DESC LIMIT 3""", (day_start,))
     newest = db.q1("SELECT MAX(id) m FROM sales_feed")
     return {"rows": sales_enrich(rows), "latest_id": newest["m"] or 0,
-            "hour": dict(agg), "day": dict(agg24), "connected": skinport_live.stats["connected"],
+            "hour": dict(agg), "day": dict(agg24), "today": dict(today),
+            "top_today": [{**t, **{k: e[k] for k in ("image", "image_fallback", "rarity_color")}}
+                          for t, e in zip(top, sales_enrich([{"item": t["item"], "price_eur": t["lo"], "stickers": None} for t in top]))],
+            "connected": skinport_live.stats["connected"],
             "count_after": db.q1(f"SELECT COUNT(*) n FROM sales_feed WHERE {w}", tuple(args))["n"] if after else None}
 
 
